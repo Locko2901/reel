@@ -18,7 +18,7 @@ mkdir -p "$CACHE"
 FILE="$CACHE/$(basename "$URL")"
 if [ ! -f "$FILE" ]; then
   echo "obs: downloading OBS $VERSION ($WHAT)" >&2
-  curl -fsSL --retry 3 -o "$FILE.part" "$URL" && mv "$FILE.part" "$FILE"
+  curl -fsSL --retry 5 --retry-all-errors --retry-delay 5 -o "$FILE.part" "$URL" && mv "$FILE.part" "$FILE"
 fi
 echo "$SHA  $FILE" | sha256sum -c - >/dev/null || { echo "obs: $FILE does not match the pinned SHA-256" >&2; rm -f "$FILE"; exit 1; }
 case "$WHAT" in

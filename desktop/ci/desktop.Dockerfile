@@ -13,9 +13,9 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/*
 RUN rustup component add rustfmt clippy \
     && rustup target add x86_64-pc-windows-msvc
-RUN curl -fsSL "https://github.com/tauri-apps/tauri/releases/download/tauri-cli-v${TAURI_CLI}/cargo-tauri-x86_64-unknown-linux-gnu.tgz" \
+RUN curl -fsSL --retry 5 --retry-all-errors --retry-delay 5 "https://github.com/tauri-apps/tauri/releases/download/tauri-cli-v${TAURI_CLI}/cargo-tauri-x86_64-unknown-linux-gnu.tgz" \
         | tar -xz -C /usr/local/cargo/bin \
-    && curl -fsSL "https://github.com/rust-cross/cargo-xwin/releases/download/v${CARGO_XWIN}/cargo-xwin-v${CARGO_XWIN}.x86_64-unknown-linux-musl.tar.gz" \
+    && curl -fsSL --retry 5 --retry-all-errors --retry-delay 5 "https://github.com/rust-cross/cargo-xwin/releases/download/v${CARGO_XWIN}/cargo-xwin-v${CARGO_XWIN}.x86_64-unknown-linux-musl.tar.gz" \
         | tar -xz -C /usr/local/cargo/bin \
     && chmod 755 /usr/local/cargo/bin/cargo-tauri /usr/local/cargo/bin/cargo-xwin \
     && cargo tauri --version && cargo xwin --version
