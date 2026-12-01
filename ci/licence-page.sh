@@ -10,7 +10,7 @@ OUT="${1:?where the page goes}"
 case "$OUT" in /*) ;; *) OUT="$PWD/$OUT" ;; esac
 T=$(mktemp -d)
 trap 'rm -rf "$T"' EXIT
-curl -fsSL --retry 3 -o "$T/about.tgz" "https://github.com/EmbarkStudios/cargo-about/releases/download/$V/cargo-about-$V-x86_64-unknown-linux-musl.tar.gz"
+curl -fsSL --retry 5 --retry-all-errors --retry-delay 5 -o "$T/about.tgz" "https://github.com/EmbarkStudios/cargo-about/releases/download/$V/cargo-about-$V-x86_64-unknown-linux-musl.tar.gz"
 echo "$SUM  $T/about.tgz" | sha256sum -c - >/dev/null
 tar xzf "$T/about.tgz" -C "$T" --strip-components=1
 cd "$(dirname "$0")/.."
