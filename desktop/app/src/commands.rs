@@ -247,10 +247,10 @@ pub async fn open_page(webview: tauri::Webview, rt: State<'_, Runtime>, path: St
     } else {
         format!("/{path}")
     };
-    // a page of the server's Settings asked for from the settings panel opens in it
-    if webview.label() == crate::panel::PANEL {
+    // a page of the server's Settings asked for from the settings sheet opens in it
+    if webview.label() == crate::sheet::SHEET {
         if let Ok(url) = rt.library_page(&path).parse::<tauri::Url>() {
-            if crate::panel::is_settings(&url) {
+            if crate::sheet::is_settings(&url) {
                 let _ = webview.navigate(url);
                 return Ok(());
             }
@@ -259,15 +259,24 @@ pub async fn open_page(webview: tauri::Webview, rt: State<'_, Runtime>, path: St
     rt.open_library(&path)
 }
 
-/// The settings panel's close button, and Esc in it or in the page beside it.
+/// The settings sheet's ×, Esc in it or on the dimmed page under it, and a click beside it.
 #[tauri::command]
 pub fn app_close_settings(app: AppHandle, webview: tauri::Webview) -> R<()> {
-    crate::panel::close(&app, webview.label());
+    crate::sheet::close(&app, webview.label());
     Ok(())
 }
 
+/// `admin`: whether the page's user is an admin, from its header (the app's script on every
+/// server page says it); older pages leave it out.
 #[tauri::command]
-pub fn app_status(webview: tauri::Webview, rt: State<'_, Runtime>) -> R<Value> {
+pub fn app_status(
+    webview: tauri::Webview,
+    rt: State<'_, Runtime>,
+    admin: Option<bool>,
+) -> R<Value> {
+    if let Some(admin) = admin {
+        rt.window_user(admin);
+    }
     Ok(rt.app_status(
         library_page(&webview, &rt),
         webview.label() == crate::shell::LIBRARY,
@@ -439,9 +448,9 @@ pub fn app_open_settings(
     if let Some(s) = shape.and_then(reel_desktop_core::shape::Shape::checked) {
         rt.take_shape(s);
     }
-    // Settings in the header of the page beside the open panel closes it
-    if section.is_none() && webview.label() == crate::shell::LIBRARY && crate::panel::is_open() {
-        crate::panel::close(&app, "the header's Settings");
+    // the gear in the header of the page under the open sheet closes it
+    if section.is_none() && webview.label() == crate::shell::LIBRARY && crate::sheet::is_open() {
+        crate::sheet::close(&app, "the header's gear");
         return Ok(());
     }
     crate::shell::show(&app, crate::shell::View::Settings, section.as_deref());

@@ -1269,6 +1269,23 @@ mod tests {
         }
     }
 
+    #[test]
+    fn every_page_of_the_nav_has_its_icon() {
+        let sprite = include_str!("../../../../web/assets/settings-icons.svg");
+        let ids = NAV
+            .iter()
+            .flat_map(|(_, pages)| pages.iter())
+            .map(|(id, _, _)| *id)
+            .chain(Section::ALL.iter().map(|s| s.id()))
+            .chain(["gear"]);
+        for id in ids {
+            assert!(
+                sprite.contains(&format!(r#"<symbol id="reel-i-{id}" viewBox="0 0 20 20">"#)),
+                "{id} has no icon in web/assets/settings-icons.svg"
+            );
+        }
+    }
+
     /// The ids of a docs page's headings, `### Name { #id }`.
     fn heading_ids(page: &str) -> Vec<String> {
         let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))

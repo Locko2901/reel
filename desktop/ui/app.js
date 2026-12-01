@@ -338,11 +338,6 @@ function sections() {
   // out of the back/forward cache, whose scroll the webview does not put back under 'manual'
   addEventListener('pageshow', (e) => { if (e.persisted) placeAt(placeOf()); });
   window.openSection = (id) => open(id, true);
-  $('#app-select').addEventListener('change', (e) => {
-    const [kind, id] = e.target.value.split(':');
-    if (kind === 'app') open(id, true);
-    else { e.target.value = `app:${current}`; goServer(`/settings/${id}`); }
-  });
   const filter = $('#settings-filter');
   let searched = false;
   filter?.addEventListener('input', () => {
@@ -371,35 +366,47 @@ function sections() {
 }
 
 // The nav, as the server's: Essentials, this PC's pages, then reel's groups, the server's pages
-// or the library's on this PC with the app's that belong among them; a select under 960 px.
+// or the library's on this PC with the app's that belong among them. Each page has its tile (an
+// icon of assets/settings-icons.svg, by its id); under 960 px the tiles alone, the name on hover.
 let navKey = '';
+const navTile = (id) => {
+  const t = document.createElement('span');
+  t.className = 'tile';
+  t.innerHTML = `<svg viewBox="0 0 20 20" aria-hidden="true"><use href="assets/settings-icons.svg#reel-i-${id}"/></svg>`;
+  return t;
+};
+const navLabel = (words) => {
+  const l = document.createElement('span');
+  l.className = 'label';
+  l.textContent = words;
+  return l;
+};
 function renderNav() {
   const here = !!(status ? status.mode === 'standalone' : document.body.hasAttribute('data-standalone'));
   const secs = (shape && shape.sections) || [];
   const key = JSON.stringify([here, secs.map((x) => [x.id, x.label, x.changed])]);
   if (key === navKey) return;
   navKey = key;
-  const links = [], choices = [], placed = new Set();
-  const option = (value, label) => { const o = document.createElement('option'); o.value = value; o.textContent = label; return o; };
+  const links = [], placed = new Set();
   for (const [words, pages] of NAV) {
-    const items = [], opts = [];
+    const items = [];
     for (const p of pages.map(pageOf).filter((x) => shows(x, here))) {
       const a = document.createElement('a');
       a.href = '#';
       if (p.app) {
         a.dataset.appSection = p.id;
-        a.append(PAGE[p.id]);
+        a.title = PAGE[p.id];
+        a.append(navTile(p.id), navLabel(PAGE[p.id]));
         if (p.id === 'games') a.append(' ', unsortedCount(status ? status.unsorted : 0));
-        opts.push(option(`app:${p.id}`, PAGE[p.id]));
       } else {
         const sec = secs.find((x) => x.id === p.id);
         if (!sec) continue;
         placed.add(sec.id);
         a.dataset.page = `/settings/${sec.id}`;
         a.href = serverHref(`/settings/${sec.id}`);
-        a.append(sec.label);
+        a.title = sec.label;
+        a.append(navTile(sec.id), navLabel(sec.label));
         if (sec.changed > 0) { const n = document.createElement('span'); n.className = 'n'; n.textContent = sec.changed; a.append(' ', n); }
-        opts.push(option(`reel:${sec.id}`, sec.label));
       }
       items.push(a);
     }
@@ -409,24 +416,20 @@ function renderNav() {
       h.className = 'sections-head';
       h.textContent = words;
       links.push(h);
-      const g = document.createElement('optgroup');
-      g.label = words;
-      g.append(...opts);
-      choices.push(g);
-    } else choices.push(...opts);
+    }
     links.push(...items);
   }
-  // a section of a newer server's that the table does not know yet, at the end as the server has it
+  // a section of a newer server's that the table does not know yet, at the end as the server has
+  // it: its tile is blank until the app knows its icon
   for (const sec of secs.filter((x) => !placed.has(x.id))) {
     const a = document.createElement('a');
     a.dataset.page = `/settings/${sec.id}`;
     a.href = serverHref(`/settings/${sec.id}`);
-    a.textContent = sec.label;
+    a.title = sec.label;
+    a.append(navTile(sec.id), navLabel(sec.label));
     links.push(a);
-    choices.push(option(`reel:${sec.id}`, sec.label));
   }
   $('#app-nav').replaceChildren(...links);
-  $('#app-select').replaceChildren(...choices);
   if (status) renderParts(status);
   markNav();
 }
@@ -439,7 +442,6 @@ function markNav() {
     // a nav taller than the window scrolls on its own: the page shown stays in sight there
     if (a.offsetTop < nav.scrollTop || a.offsetTop + a.offsetHeight > nav.scrollTop + nav.clientHeight) nav.scrollTop = a.offsetTop - nav.clientHeight / 2;
   }
-  $('#app-select').value = `app:${current}`;
 }
 
 // Essentials' sentence: what saves a clip, how much, when, at what, and where it goes.

@@ -22,10 +22,10 @@ function shape() {
   return {
     sections: $$('.sections a[data-section]').map(a => ({
       id: a.dataset.section,
-      label: (a.childNodes[0]?.textContent || '').trim(),
+      label: (($('.label', a) || a.childNodes[0])?.textContent || '').trim(),
       changed: parseInt($('.n', a)?.textContent, 10) || 0,
     })),
-    who: { name, line: (menuHead?.textContent || '').replace(name, '').trim(), admin: !!$('.top .tab-settings') },
+    who: { name, line: (menuHead?.textContent || '').replace(name, '').trim(), admin: !!$('.top .gear[data-admin]') },
     health: { state: ['ok', 'warn', 'err'].find(c => dot?.classList.contains(c)) || 'ok', line: server ? $('.muted', server).textContent : '' },
     jobs: { queued: 0, running: jobs?.classList.contains('live') ? n : 0, failed: jobs?.classList.contains('failed') ? n : 0 },
   };

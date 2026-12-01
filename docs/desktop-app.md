@@ -141,8 +141,8 @@ does is in a bar along the window's foot:
   keyboard reaches all of it.
 - **Settings** opens on **Essentials**: what is set and the few settings most people change, each
   with what it costs. Its nav lists every other page, this PC's and then the server's (in
-  standalone, the library's). Ctrl+, opens Settings from anywhere in the window; on a window
-  1600 px wide or more it opens beside the page you were on ([The app's pages](#the-apps-pages)).
+  standalone, the library's). The gear beside your initial, Ctrl+, or the , key open Settings from
+  anywhere in the window, as a sheet over the page you were on ([The app's pages](#the-apps-pages)).
 
 The window has no address bar. A clip's page has its own back button above the player, and the
 mouse's back and forward buttons, Alt+Left and Alt+Right walk back and forth through the pages,
@@ -224,20 +224,23 @@ pages, kept on this PC, each PC with its own; then the server's pages under **Li
 **Server** and **System**, kept on the server, the same for every PC and browser. In standalone
 the library's pages follow under **Library**, with **Library folder** and **Encoding** among them.
 A server's page opens in the window with the same nav and the same head, so going from one page
-to another changes the page and nothing around it. In a narrow window the nav is a list at the top
-of the page. Back and Forward come back to where you were on a page; a page opened from the nav
-starts at its top.
+to another changes the page and nothing around it. Each page of the nav has its icon, the page you
+are on in pink; in a narrow window the nav keeps the icons alone, and a page's name shows when the
+pointer rests on its icon. Back and Forward come back to where you were on a page; a page opened
+from the nav starts at its top.
 
-On a window 1600 px wide or more, Settings opens beside the page you were on, along the window's
-left edge under the header, and that page stays as it was: scroll it, open a clip, go to Jobs,
-with Settings open beside it. From 2200 px wide Settings there has its nav and its page as on its
-own; narrower, the nav is the list at its top. Its **×**, Esc (in Settings or on the page beside)
-and Settings in the header close it. Back and Forward walk Settings' pages in Settings, and the
-other pages on the page beside. Under 1600 px Settings is the window's page, as above. Settings
-follows the window's width: opened on a narrow window, it moves beside the page you opened it from
-once the window is 1600 px wide or more, and a window made narrower again shows it in full.
+Settings opens as a sheet in the middle of the window, over the page you were on, which stays as
+it was, dimmed round the sheet. The gear beside your initial, Ctrl+, the , key, the tray's **Open
+settings** and a fix in the bar's menu all open the same sheet; opened again while
+it is open, it goes to the page asked for. Its **×**, Esc (in Settings or on the dimmed page), a
+click beside it and the gear close it. The sheet grows with the window, its words a step bigger
+from 1800 px wide and two from 2400 px; on a window under 1000 px wide (or 560 px high) it takes
+the whole window. Back and Forward walk Settings' pages in the sheet. A link in Settings to
+another page of reel (Jobs, the trash) opens that page under it and closes Settings. While the
+server is out of reach, Settings opens over the app's own page that says so, and with no server
+at all the window is Settings itself.
 
-![Settings beside the library, on a window 1920 px wide](img/app-settings-beside.png)
+![Settings, a sheet over the library, on a window 1920 px wide](img/app-settings-beside.png)
 
 A setting shows its name and its control; the small question mark beside the name says what it
 does (hover it, or click it to keep it open), and its **More in the docs** link lands on the

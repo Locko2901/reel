@@ -964,7 +964,13 @@ impl Runtime {
             g.moving = true;
             g.local_line = "the library is moving; reel on this PC waits".into();
         }
-        crate::shell::go(&self.app, crate::shell::View::Settings, Some("library"));
+        // the move is started from Library folder in the sheet, which stays on it; the window
+        // shows that page itself only when the sheet is not open
+        if crate::sheet::is_open() {
+            crate::sheet::open(&self.app, crate::sheet::To::App(Some("library".into())));
+        } else {
+            crate::shell::go(&self.app, crate::shell::View::Settings, Some("library"));
+        }
         let local = self.lock().local.take();
         if let Some(l) = local {
             l.close().await;

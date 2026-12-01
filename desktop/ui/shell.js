@@ -231,13 +231,13 @@ export function header(page) {
     <a href="#" data-page="/collections"${cur('collections')}>Collections</a>
     <a href="#" data-page="/shares" data-panel="shares"${cur('shares')}>Shares</a>
     <a href="#" data-page="/jobs"${cur('jobs')}>Jobs<span class="count" id="jobs-count"></span></a>
-    <a href="#" data-page="/settings" class="tab-settings"${cur('settings')}>Settings</a>
   </nav>
   <form class="search" action="#" method="get" id="search-form">
     <input type="search" name="q" value="" placeholder="Search titles and descriptions" aria-label="Search" id="search">
     <kbd>/</kbd>
   </form>
   <button class="quiet search-toggle" id="search-toggle" type="button" aria-label="Search" aria-expanded="false"><svg class="icon" viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5 14 14"/></svg></button>
+  <a href="#" data-page="/settings" class="gear"${cur('settings')} title="Settings" aria-label="Settings"><svg viewBox="0 0 20 20" aria-hidden="true"><use href="assets/settings-icons.svg#reel-i-gear"/></svg></a>
   <button class="avatar" id="user-btn" type="button" title="" aria-label="Menu" aria-haspopup="menu" aria-expanded="false"></button>
   <div class="menu" id="user-menu" role="menu" hidden>
     <div class="menu-head"><b></b> </div>

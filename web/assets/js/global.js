@@ -55,7 +55,8 @@ function globalKeys() {
     if (inField || e.ctrlKey || e.metaKey || e.altKey) return;
     if (e.key === '/') { e.preventDefault(); $('#search')?.focus(); $('#search')?.select(); return; }
     if (chord === 'g') { chord = ''; if (e.key === 's' && !document.body.hasAttribute('data-standalone')) location.href = '/shares'; if (e.key === 'l') location.href = '/'; if (e.key === 'j') location.href = '/jobs'; if (e.key === 't') location.href = '/status'; return; }
-    if (e.key === ',') { location.href = '/settings'; return; }
+    // Settings where the header's gear goes: for a member, About
+    if (e.key === ',') { location.href = $('.top .gear')?.getAttribute('href') || '/settings'; return; }
     if (e.key === 'g') { chord = 'g'; setTimeout(() => chord = '', 900); return; }
     if (e.key === 'u') { location.href = '/upload'; }
   });

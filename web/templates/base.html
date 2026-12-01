@@ -19,7 +19,6 @@
     <a href="/collections" {% if nav == "collections" %}aria-current="page"{% endif %}>Collections</a>
     {% if !who.standalone %}<a href="/shares" {% if nav == "shares" %}aria-current="page"{% endif %}>Shares</a>{% endif %}
     <a href="/jobs" {% if nav == "jobs" %}aria-current="page"{% endif %}>Jobs<span class="count" id="jobs-count"></span></a>
-    {% if who.admin %}<a href="/settings" class="tab-settings" {% if nav == "settings" %}aria-current="page"{% endif %}>Settings</a>{% endif %}
   </nav>
   <form class="search" action="/" method="get" id="search-form">
     <input type="search" name="q" value="{{ q }}" placeholder="Search titles and descriptions" aria-label="Search" id="search">
@@ -34,6 +33,7 @@
     </dl>
     <div class="pop-actions"><a class="btn small quiet" href="/status">Status page</a></div>
   </div>
+  <a class="gear" href="{% if who.admin %}/settings{% else %}/settings/about{% endif %}"{% if who.admin %} data-admin{% endif %}{% if nav == "settings" %} aria-current="page"{% endif %} title="Settings" aria-label="Settings"><svg viewBox="0 0 20 20" aria-hidden="true"><use href="/assets/settings-icons.svg#reel-i-gear"/></svg></a>
   <button class="avatar" id="user-btn" type="button" title="{{ who.name }}" aria-label="Menu" aria-haspopup="menu" aria-expanded="false">{{ who.initial }}</button>
   <div class="menu" id="user-menu" role="menu" hidden>
     <div class="menu-head"><b>{{ who.name }}</b> {{ who.line }}</div>

@@ -7,19 +7,22 @@ setting's entry here.
 
 ## Where Settings is
 
-- **In the desktop app:** Settings in the window's top bar, or Ctrl+, anywhere in the window. It
-  opens on **Essentials**. On a window 1600 pixels wide or more it opens beside the page you were
-  on, along the window's left edge, and that page stays usable; its **×** or Esc closes it.
-- **In a browser:** Settings in the server's top bar, for an admin. A browser shows the server's
-  pages only. A member has no Settings, but reads [About](about.md) from the menu behind their
-  initial.
+- **In the desktop app:** the gear beside your initial in the window's top bar, Ctrl+, or the ,
+  key anywhere in the window, the tray's **Open settings**. Settings opens on **Essentials**, as a
+  sheet over the page you were on, which stays where it was, dimmed; on a window under 1000
+  pixels wide the sheet takes the whole window. Its **×**, Esc or a click beside it closes it.
+  Opening Settings again while it is open takes the same sheet to the page asked for.
+- **In a browser:** the gear beside your initial in the server's top bar, or the , key. A browser shows
+  the server's pages only. A member's gear opens [About](about.md), the one page of Settings a
+  member reads.
 
 ## The pages
 
-The nav on the left lists every page; under 960 pixels wide a list at the top takes its place, as
-it does in the app's Settings beside a page on a window under 2200 pixels wide. In a browser
-window 1600 pixels wide or more the nav sits at its left edge and a page's groups flow side by
-side.
+The nav on the left lists every page, each with its icon; the page you are on has its icon in
+pink. Under 960 pixels wide the nav keeps the icons alone, and a page's name shows when the
+pointer rests on its icon. On a phone, Settings starts at the list of its pages, and each page has
+**Settings** at its top to go back to it. In a browser window 1600 pixels wide or more a page's
+groups flow side by side.
 
 - **Essentials** and the pages under **This PC** are the desktop app's own. They are kept on this
   PC: each PC with the app has its own.

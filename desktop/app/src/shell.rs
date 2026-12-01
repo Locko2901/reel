@@ -85,19 +85,25 @@ pub(crate) fn server_nav() -> String {
             .join("\n")
     };
     format!(
-        "(() => {{\n{}\nconst TIP = (() => {{\n{}\nreturn {{ enhance, bindTips, tipHit, tipHitsOff }};\n}})();\nconst TIP_CSS = {};\n{}}})();",
+        "(() => {{\n{}\nconst TIP = (() => {{\n{}\nreturn {{ enhance, bindTips, tipHit, tipHitsOff }};\n}})();\nconst TIP_CSS = {};\nconst NAV_CSS = {};\nconst ICONS = {};\n{}}})();",
         module(include_str!("../../ui/nav.js")),
         module(include_str!("../../../web/assets/js/tip.js")),
-        serde_json::to_string(tip_css()).unwrap_or_else(|_| "''".into()),
+        serde_json::to_string(css_block("tips")).unwrap_or_else(|_| "''".into()),
+        serde_json::to_string(css_block("nav")).unwrap_or_else(|_| "''".into()),
+        serde_json::to_string(include_str!("../../../web/assets/settings-icons.svg"))
+            .unwrap_or_else(|_| "''".into()),
         include_str!("server_nav.js")
     )
 }
 
-/// The styles of the tips, for a server page that has none of its own.
-fn tip_css() -> &'static str {
+/// A marked block of reel.css (the tips', the nav's), for a server page that has none of its own.
+fn css_block(name: &str) -> &'static str {
     let css = include_str!("../../../web/assets/reel.css");
-    let from = css.find("/* tips:").unwrap_or(css.len());
-    let to = css.find("/* tips end */").unwrap_or(from).max(from);
+    let from = css.find(&format!("/* {name}:")).unwrap_or(css.len());
+    let to = css
+        .find(&format!("/* {name} end */"))
+        .unwrap_or(from)
+        .max(from);
     &css[from..to]
 }
 
@@ -266,7 +272,7 @@ pub fn allow_origin(app: &AppHandle, base_url: &str) {
     let mut cap = CapabilityBuilder::new(format!("reel-pages-{n}"))
         .local(false)
         .webview(LIBRARY)
-        .webview(crate::panel::PANEL)
+        .webview(crate::sheet::SHEET)
         .remote(format!("{origin}/*"));
     let (standalone, base) = app
         .try_state::<Runtime>()
@@ -346,10 +352,10 @@ fn library(app: &AppHandle, first: Url) -> WebviewBuilder<tauri::Wry> {
         .background_color(BACKGROUND)
         .initialization_script(first_script())
         .initialization_script(server_nav())
-        .initialization_script(crate::panel::script(false))
+        .initialization_script(crate::sheet::script(false))
         .on_navigation(move |url| {
             tracing::info!(to = %where_to(url), "library goes to");
-            if !crate::panel::library_goes(&handle, url) {
+            if !crate::sheet::library_goes(&handle, url) {
                 return false;
             }
             // WebView2 starts the first page after the library may have been asked for: it
@@ -366,7 +372,7 @@ fn library(app: &AppHandle, first: Url) -> WebviewBuilder<tauri::Wry> {
         .on_page_load(|webview, payload| {
             if let PageLoadEvent::Finished = payload.event() {
                 tracing::info!(at = %where_to(payload.url()), "library loaded");
-                crate::panel::library_loaded(&webview, payload.url());
+                crate::sheet::library_loaded(&webview, payload.url());
             }
         })
         // with a hook set, wry picks where a download goes and WebView2 shows no bar of its own
@@ -411,7 +417,7 @@ pub(crate) fn logical_size(window: &Window) -> (f64, f64) {
     }
 }
 
-/// After a resize: the library takes the whole client area, the settings panel its left edge.
+/// After a resize: the library takes the whole client area, the settings sheet its middle.
 pub fn layout(window: &Window) {
     let (w, h) = logical_size(window);
     for wv in window.webviews() {
@@ -420,12 +426,12 @@ pub fn layout(window: &Window) {
             let _ = wv.set_size(LogicalSize::new(w, h));
         }
     }
-    crate::panel::layout(window, w, h);
+    crate::sheet::layout(window, w, h);
 }
 
-/// What the window shows: Settings while the panel is open.
+/// What the window shows: Settings while the sheet is open.
 pub fn showing(app: &AppHandle) -> View {
-    if crate::panel::is_open() {
+    if crate::sheet::is_open() {
         View::Settings
     } else {
         current(app)
@@ -463,13 +469,13 @@ pub fn emit_local<S: serde::Serialize + Clone>(app: &AppHandle, event: &str, pay
     if on_local_page(app) {
         let _ = app.emit_to(EventTarget::labeled(LIBRARY), event, payload.clone());
     }
-    let panel = crate::panel::PANEL;
+    let sheet = crate::sheet::SHEET;
     if app
-        .get_webview(panel)
+        .get_webview(sheet)
         .and_then(|w| w.url().ok())
         .is_some_and(|u| is_local(&u))
     {
-        let _ = app.emit_to(EventTarget::labeled(panel), event, payload);
+        let _ = app.emit_to(EventTarget::labeled(sheet), event, payload);
     }
 }
 
@@ -492,7 +498,7 @@ pub fn go(app: &AppHandle, view: View, section: Option<&str>) {
                     let _ = wv.emit_to(EventTarget::labeled(LIBRARY), "open-section", s);
                 }
             } else {
-                crate::panel::library_leaves(&wv);
+                crate::sheet::library_leaves(&wv);
                 let page = match section {
                     Some(s) => format!("{SETTINGS_PAGE}#{s}"),
                     None => SETTINGS_PAGE.to_string(),
@@ -559,7 +565,7 @@ pub fn show(app: &AppHandle, view: View, section: Option<&str>) {
     let Some(window) = ensure(app) else {
         return;
     };
-    if view == View::Settings && crate::panel::docks(app) {
+    if view == View::Settings && crate::sheet::opens_as_sheet(app) {
         let _ = window.show();
         let _ = window.unminimize();
         let _ = window.set_focus();
@@ -570,8 +576,8 @@ pub fn show(app: &AppHandle, view: View, section: Option<&str>) {
             .map(|s| alias(s, standalone))
             .filter(|s| section_ok(s))
             .map(str::to_string);
-        crate::panel::open(app, crate::panel::To::App(section));
-        tracing::info!(view = view.name(), "window shows, settings beside the page");
+        crate::sheet::open(app, crate::sheet::To::App(section));
+        tracing::info!(view = view.name(), "window shows, settings over the page");
         return;
     }
     if matches!(view, View::Settings | View::Setup) {
@@ -618,7 +624,7 @@ pub fn place(app: &AppHandle) -> Option<reel_desktop_core::update_steps::Place> 
                 Some(q) => format!("{}?{q}", url.path()),
                 None => url.path().to_string(),
             }),
-            panel: crate::panel::place(app),
+            panel: crate::sheet::place(app),
         },
     })
 }
@@ -640,13 +646,13 @@ pub fn reopen(rt: &Runtime, place: &reel_desktop_core::update_steps::Place) {
                 None => show(&rt.app, View::Library, None),
             }
             if let Some(at) = &place.panel {
-                crate::panel::reopen(&rt.app, at);
+                crate::sheet::reopen(&rt.app, at);
             }
         }
     }
 }
 
-fn has_server(app: &AppHandle) -> bool {
+pub(crate) fn has_server(app: &AppHandle) -> bool {
     app.try_state::<Runtime>()
         .map(|rt| {
             let s = rt.settings();
@@ -826,12 +832,19 @@ mod tests {
     }
 
     #[test]
-    fn a_server_without_tips_gets_the_apps() {
-        let css = tip_css();
+    fn a_server_without_tips_or_the_nav_gets_the_apps() {
+        let css = css_block("tips");
         assert!(
             css.starts_with("/* tips:")
                 && css.contains(".tip.open")
                 && !css.contains("/* tips end */")
+        );
+        let nav = css_block("nav");
+        assert!(
+            nav.starts_with("/* nav:")
+                && nav.contains(".sections a .tile")
+                && nav.contains(".top .gear")
+                && !nav.contains("/* nav end */")
         );
         let script = server_nav();
         assert!(
@@ -839,23 +852,31 @@ mod tests {
             "a module's export left in the script"
         );
         assert!(script.contains("const TIP = (() => {") && script.contains("function enhance("));
+        assert!(script.contains("const NAV_CSS = ") && script.contains("reel-i-gear"));
     }
 
     #[test]
-    fn the_apps_page_keeps_its_tips_under_an_older_servers_stylesheet() {
+    fn the_apps_page_keeps_its_tips_and_nav_under_an_older_servers_stylesheet() {
         let built = std::fs::read_to_string(
             std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../ui/assets/tips.css"),
         )
         .expect("build.rs writes the tips' block");
-        assert_eq!(built, tip_css());
+        assert_eq!(built, css_block("tips"));
+        let built = std::fs::read_to_string(
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../ui/assets/nav.css"),
+        )
+        .expect("build.rs writes the nav's block");
+        assert_eq!(built, css_block("nav"));
         let page = include_str!("../../ui/index.html");
         let at = |href: &str| {
             page.find(&format!(r#"<link rel="stylesheet" href="{href}">"#))
                 .expect(href)
         };
         assert!(
-            at("assets/reel.css") < at("assets/tips.css") && at("assets/tips.css") < at("app.css"),
-            "the server's stylesheet goes in right after reel.css: tips.css must follow it"
+            at("assets/reel.css") < at("assets/tips.css")
+                && at("assets/tips.css") < at("assets/nav.css")
+                && at("assets/nav.css") < at("app.css"),
+            "the server's stylesheet goes in right after reel.css: tips.css and nav.css must follow it"
         );
     }
 
