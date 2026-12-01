@@ -26,8 +26,8 @@ You need a reel server you can sign in to, at its HTTPS address
 
 When it worked, reel opens without an address bar, with **Library**,
 **Collections**, **Shares** and **Jobs** at the bottom. Jobs shows a count
-while something is being worked on. Status, and Settings for an admin,
-are under the round button with your initial, top right.
+while something is being worked on. Status is under the round button with
+your initial, top right, and Settings is the gear beside it.
 
 ![The library on an iPhone](img/phone-library.png)
 

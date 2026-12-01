@@ -7,14 +7,14 @@ setting's entry here.
 
 ## Where Settings is
 
-- **In the desktop app:** the gear beside your initial in the window's top bar, Ctrl+, or the ,
-  key anywhere in the window, the tray's **Open settings**. Settings opens on **Essentials**, as a
+- **In the desktop app:** the gear beside your initial in the window's top bar (its tooltip names
+  the , key), Ctrl+, or the , key anywhere in the window, the tray's **Open settings**. Settings opens on **Essentials**, as a
   sheet over the page you were on, which stays where it was, dimmed; on a window under 1000
   pixels wide the sheet takes the whole window. Its **×**, Esc or a click beside it closes it.
   Opening Settings again while it is open takes the same sheet to the page asked for.
-- **In a browser:** the gear beside your initial in the server's top bar, or the , key. A browser shows
-  the server's pages only. A member's gear opens [About](about.md), the one page of Settings a
-  member reads.
+- **In a browser:** the gear beside your initial in the server's top bar, or the , key; the menu
+  behind your initial has no way to Settings. A browser shows the server's pages only. A member's
+  gear opens [About](about.md), the one page of Settings a member reads.
 
 ## The pages
 
