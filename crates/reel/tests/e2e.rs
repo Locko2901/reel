@@ -6599,12 +6599,12 @@ async fn built_in_accounts_sign_in_and_members_edit_their_own_clips() {
         );
     }
     assert!(
-        about.contains(r#"<a href="/settings/about" role="menuitem">About</a>"#),
-        "a member's menu leads to About"
+        !about.contains(r#"role="menuitem">About</a>"#),
+        "a member's menu has no About: the gear is the way there"
     );
     let lib = get("/", &mira).await.unwrap().text().await.unwrap();
     assert!(
-        lib.contains(r#"<a class="gear" href="/settings/about" title="Settings""#),
+        lib.contains(r#"<a class="gear" href="/settings/about" title="Settings (,)""#),
         "a member's gear leads to About"
     );
     assert!(
@@ -11492,6 +11492,12 @@ async fn the_apps_parts_in_the_header_stay_hidden_in_a_browser() {
         assert!(
             header.contains(r#"<a href="/upload" role="menuitem">Upload a file <kbd>u</kbd></a>"#),
             "{path}: Upload a file is in the avatar's menu"
+        );
+        assert!(
+            header.contains(r#"<a class="gear" href="/settings" data-admin"#)
+                && header.contains(r#"title="Settings (,)" aria-label="Settings">"#)
+                && !header.contains(r#"role="menuitem">Settings"#),
+            "{path}: the gear is an admin's way to Settings, its key in its tooltip; the menu has none"
         );
         let upload =
             html.find(r#"<a class="btn primary lib-upload" href="/upload" id="upload-link""#);

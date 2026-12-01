@@ -52,6 +52,8 @@ const fill = () => {
 // Every page's tile in the nav, the gear in the header, and the nav's look (reel.css's nav
 // block, NAV_CSS): a server older than the app has neither, and a page of one gets them here. The
 // icons are the app's sprite (ICONS), put in the page once; a server that has them draws its own.
+// The gear is the one way to Settings by pointer: an older server's Settings tab and its menu's
+// Settings (an admin's) or About (a member's) are hidden.
 const look = () => {
   const nav = navOf();
   const header = document.querySelector('header.top');
@@ -59,7 +61,7 @@ const look = () => {
   if (!document.querySelector('style[data-reel-nav]')) {
     const style = document.createElement('style');
     style.dataset.reelNav = '';
-    style.textContent = `${NAV_CSS}\nheader.top nav a.tab-settings { display: none; }`;
+    style.textContent = `${NAV_CSS}\nheader.top nav a.tab-settings, #user-menu a[role="menuitem"][href="/settings"], #user-menu a[role="menuitem"][href="/settings/about"] { display: none; }`;
     document.head.append(style);
   }
   const sprite = () => {
@@ -78,7 +80,7 @@ const look = () => {
     gear.className = 'gear';
     gear.href = admin ? '/settings' : '/settings/about';
     if (admin) gear.dataset.admin = '';
-    gear.title = 'Settings';
+    gear.title = 'Settings (,)';
     gear.setAttribute('aria-label', 'Settings');
     gear.innerHTML = use('gear');
     (header.querySelector('.avatar') ? header.querySelector('.avatar').before(gear) : header.append(gear));

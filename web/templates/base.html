@@ -33,7 +33,7 @@
     </dl>
     <div class="pop-actions"><a class="btn small quiet" href="/status">Status page</a></div>
   </div>
-  <a class="gear" href="{% if who.admin %}/settings{% else %}/settings/about{% endif %}"{% if who.admin %} data-admin{% endif %}{% if nav == "settings" %} aria-current="page"{% endif %} title="Settings" aria-label="Settings"><svg viewBox="0 0 20 20" aria-hidden="true"><use href="/assets/settings-icons.svg#reel-i-gear"/></svg></a>
+  <a class="gear" href="{% if who.admin %}/settings{% else %}/settings/about{% endif %}"{% if who.admin %} data-admin{% endif %}{% if nav == "settings" %} aria-current="page"{% endif %} title="Settings (,)" aria-label="Settings"><svg viewBox="0 0 20 20" aria-hidden="true"><use href="/assets/settings-icons.svg#reel-i-gear"/></svg></a>
   <button class="avatar" id="user-btn" type="button" title="{{ who.name }}" aria-label="Menu" aria-haspopup="menu" aria-expanded="false">{{ who.initial }}</button>
   <div class="menu" id="user-menu" role="menu" hidden>
     <div class="menu-head"><b>{{ who.name }}</b> {{ who.line }}</div>
@@ -44,7 +44,6 @@
       <a href="/jobs" role="menuitem">Jobs</a>
     </div>
     <a href="/upload" role="menuitem">Upload a file <kbd>u</kbd></a>
-    {% if who.admin %}<a href="/settings" role="menuitem">Settings <kbd>,</kbd></a>{% else %}<a href="/settings/about" role="menuitem">About</a>{% endif %}
     <a href="/status" role="menuitem">Status <kbd>g t</kbd></a>
     {% if who.local %}<form method="post" action="/signout"><button class="item danger" type="submit">Sign out</button></form>{% endif %}
   </div>

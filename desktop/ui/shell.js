@@ -237,7 +237,7 @@ export function header(page) {
     <kbd>/</kbd>
   </form>
   <button class="quiet search-toggle" id="search-toggle" type="button" aria-label="Search" aria-expanded="false"><svg class="icon" viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5 14 14"/></svg></button>
-  <a href="#" data-page="/settings" class="gear"${cur('settings')} title="Settings" aria-label="Settings"><svg viewBox="0 0 20 20" aria-hidden="true"><use href="assets/settings-icons.svg#reel-i-gear"/></svg></a>
+  <a href="#" data-page="/settings" class="gear"${cur('settings')} title="Settings (,)" aria-label="Settings"><svg viewBox="0 0 20 20" aria-hidden="true"><use href="assets/settings-icons.svg#reel-i-gear"/></svg></a>
   <button class="avatar" id="user-btn" type="button" title="" aria-label="Menu" aria-haspopup="menu" aria-expanded="false"></button>
   <div class="menu" id="user-menu" role="menu" hidden>
     <div class="menu-head"><b></b> </div>
@@ -248,7 +248,6 @@ export function header(page) {
       <a href="#" data-page="/jobs" role="menuitem">Jobs</a>
     </div>
     <a href="#" data-page="/upload" role="menuitem">Upload a file <kbd>u</kbd></a>
-    <a href="#" data-page="/settings" role="menuitem">Settings <kbd>,</kbd></a>
     <a href="#" data-page="/status" role="menuitem">Status <kbd>g t</kbd></a>
   </div>
 </header>`;
