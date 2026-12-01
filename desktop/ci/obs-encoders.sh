@@ -90,8 +90,10 @@ took=$(grep -h "setup: the encoders tried in OBS" "$LOG"/reel-desktop.log* | sed
 sleep 1
 shot "obs-encoders-setup"
 ok "both refused from OBS's own list of encoders, in ${took:-?} ms, OBS never started with one: no Missing Encoders dialog"
+# Settings opens as a sheet over the setup, or as the window's page with no library: either way
+# its page says it is on Capture
 "$E/app/reel-desktop" --section=capture >>"$E/app.out" 2>&1 || true
-wait_for 20 "Settings to open" log_has 'window shows view="settings"'
+wait_for 20 "Settings to open on Capture" log_has 'app page section=capture'
 sleep 2
 for _ in $(seq 1 "${REEL_SETTINGS_SCROLL:-0}"); do xdotool click 5; done
 sleep 1
