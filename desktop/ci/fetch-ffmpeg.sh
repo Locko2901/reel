@@ -13,7 +13,7 @@ URL=$(field url); SHA=$(field sha256); VERSION=$(field version)
 ZIP="$CACHE/$(basename "$URL")"
 if [ ! -f "$ZIP" ]; then
   echo "sidecars: downloading ffmpeg $VERSION for $TARGET"
-  curl -fsSL --retry 3 -o "$ZIP.part" "$URL" && mv "$ZIP.part" "$ZIP"
+  curl -fsSL --retry 5 --retry-all-errors --retry-delay 5 -o "$ZIP.part" "$URL" && mv "$ZIP.part" "$ZIP"
 fi
 echo "$SHA  $ZIP" | sha256sum -c - >/dev/null || { echo "sidecars: $ZIP does not match the pinned SHA-256"; rm -f "$ZIP"; exit 1; }
 case "$TARGET" in

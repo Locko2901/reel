@@ -10,7 +10,7 @@ mkdir -p "$INTO"
 rm -f "$INTO"/with-obs_*
 get() { # get <accept> <url> <file>: the token in curl's config on its input, never on a line
   { [ -z "${GITHUB_TOKEN:-}" ] || printf 'header = "Authorization: Bearer %s"\n' "$GITHUB_TOKEN"; } |
-    curl -fsSL --retry 3 -K - -H "Accept: $1" -o "$3" "$2"
+    curl -fsSL --retry 5 --retry-all-errors --retry-delay 5 -K - -H "Accept: $1" -o "$3" "$2"
 }
 get application/vnd.github+json "$API/repos/$REPO/releases?per_page=30" "$INTO/releases.json"
 PICK=$(python3 - "$INTO/releases.json" "$VERSION" "$WITH_OBS_FILE" "$PLAIN_FILE" <<'EOF'

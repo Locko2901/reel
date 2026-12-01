@@ -8,7 +8,7 @@ tool() { # tool <name in the cache> <url> <sha256>
   if [ -f "$TOOLS/$1" ] && echo "$3  $TOOLS/$1" | sha256sum -c - >/dev/null 2>&1; then
     return 0
   fi
-  curl -fsSL --retry 3 -o "$TOOLS/$1.part" "$2"
+  curl -fsSL --retry 5 --retry-all-errors --retry-delay 5 -o "$TOOLS/$1.part" "$2"
   echo "$3  $TOOLS/$1.part" | sha256sum -c - >/dev/null || { echo "$1 is not the pinned build"; rm -f "$TOOLS/$1.part"; exit 1; }
   chmod 755 "$TOOLS/$1.part"
   mv "$TOOLS/$1.part" "$TOOLS/$1"
