@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg">
+<!-- The icons of Settings: the gear, and one for each page by its id, drawn for reel: a 20 px grid, one
+     1.5 px line, round ends and joins, no fill but the record dot and Appearance's half. reel's
+     own, under its MIT licence. Each symbol takes the line from the svg that uses it. -->
+<symbol id="reel-i-first" viewBox="0 0 20 20"><path d="M10 2.9 12.05 7.85 17.25 8.25 13.27 11.65 14.49 16.75 10 14 5.51 16.75 6.73 11.65 2.75 8.25 7.95 7.85Z"/></symbol>
+<symbol id="reel-i-clips" viewBox="0 0 20 20"><path d="M3.91 7.94A6.75 6.75 0 1 1 3.91 12.56"/><path d="M6.4 6.9 3.91 7.94 2.85 5.45"/><path d="M10.25 6.6v3.65l2.5 1.5"/></symbol>
+<symbol id="reel-i-session" viewBox="0 0 20 20"><circle cx="10" cy="10" r="7.25"/><circle cx="10" cy="10" r="3" fill="currentColor" stroke="none"/></symbol>
+<symbol id="reel-i-capture" viewBox="0 0 20 20"><path d="M2.75 6.75v-2.5a1.5 1.5 0 0 1 1.5-1.5h2.5M13.25 2.75h2.5a1.5 1.5 0 0 1 1.5 1.5v2.5M17.25 13.25v2.5a1.5 1.5 0 0 1-1.5 1.5h-2.5M6.75 17.25h-2.5a1.5 1.5 0 0 1-1.5-1.5v-2.5"/><circle cx="10" cy="10" r="2.75"/></symbol>
+<symbol id="reel-i-hotkeys" viewBox="0 0 20 20"><rect x="2" y="4.75" width="16" height="10.5" rx="2"/><path d="M5.5 8.25h.01M8.5 8.25h.01M11.5 8.25h.01M14.5 8.25h.01M5.5 11.75h.01M14.5 11.75h.01M8 11.75h4"/></symbol>
+<symbol id="reel-i-games" viewBox="0 0 20 20"><path d="M6.2 5.5h7.6a3.7 3.7 0 0 1 3.62 2.94l.98 4.6a2.25 2.25 0 0 1-3.96 1.86L12.9 13H7.1l-1.54 1.9a2.25 2.25 0 0 1-3.96-1.86l.98-4.6A3.7 3.7 0 0 1 6.2 5.5z"/><path d="M6.5 8v3M5 9.5h3M13.25 8.75h.01M14.75 10.25h.01"/></symbol>
+<symbol id="reel-i-upload" viewBox="0 0 20 20"><path d="M10 12.75V3.25M6.25 7 10 3.25 13.75 7M3.25 12.5v2.75a1.5 1.5 0 0 0 1.5 1.5h10.5a1.5 1.5 0 0 0 1.5-1.5V12.5"/></symbol>
+<symbol id="reel-i-server" viewBox="0 0 20 20"><path d="M7.25 2.75v3.5M12.75 2.75v3.5M5 6.25h10v2.5a5 5 0 0 1-10 0z M10 13.75v3.5"/></symbol>
+<symbol id="reel-i-startup" viewBox="0 0 20 20"><rect x="2.75" y="3.25" width="14.5" height="13.5" rx="2"/><path d="M2.75 7.25h14.5M5.25 5.25h.01M7.5 5.25h.01"/></symbol>
+<symbol id="reel-i-status" viewBox="0 0 20 20"><path d="M2.25 10.5h3.25l2-4.75 3.5 9 2.25-5.5 1.25 1.25h3.25"/></symbol>
+<symbol id="reel-i-library" viewBox="0 0 20 20"><path d="M2.75 5.75a1.5 1.5 0 0 1 1.5-1.5h3.4l1.85 2h6.25a1.5 1.5 0 0 1 1.5 1.5v6.75a1.5 1.5 0 0 1-1.5 1.5H4.25a1.5 1.5 0 0 1-1.5-1.5z"/></symbol>
+<symbol id="reel-i-encoder" viewBox="0 0 20 20"><rect x="5.25" y="5.25" width="9.5" height="9.5" rx="1.5"/><path d="M8 2.75v2.5M12 2.75v2.5M8 14.75v2.5M12 14.75v2.5M2.75 8h2.5M2.75 12h2.5M14.75 8h2.5M14.75 12h2.5"/></symbol>
+<symbol id="reel-i-storage" viewBox="0 0 20 20"><ellipse cx="10" cy="5.25" rx="6.25" ry="2.5"/><path d="M3.75 5.25v9.5c0 1.38 2.8 2.5 6.25 2.5s6.25-1.12 6.25-2.5v-9.5M3.75 10c0 1.38 2.8 2.5 6.25 2.5s6.25-1.12 6.25-2.5"/></symbol>
+<symbol id="reel-i-ingest" viewBox="0 0 20 20"><path d="M2.75 11.25h3.75l1.25 2.25h4.5l1.25-2.25h3.75"/><path d="M2.75 11.25l2-5.6a1.5 1.5 0 0 1 1.41-1h7.68a1.5 1.5 0 0 1 1.41 1l2 5.6v3.5a1.5 1.5 0 0 1-1.5 1.5H4.25a1.5 1.5 0 0 1-1.5-1.5z"/></symbol>
+<symbol id="reel-i-imports" viewBox="0 0 20 20"><path d="M2.75 5.75a1.5 1.5 0 0 1 1.5-1.5h3.4l1.85 2h6.25a1.5 1.5 0 0 1 1.5 1.5v6.75a1.5 1.5 0 0 1-1.5 1.5H4.25a1.5 1.5 0 0 1-1.5-1.5z"/><path d="M10 8.5v4.5M7.9 10.9 10 13l2.1-2.1"/></symbol>
+<symbol id="reel-i-sharing" viewBox="0 0 20 20"><path d="M8.6 11.4a2.9 2.9 0 0 0 4.1 0l2.6-2.6a2.9 2.9 0 0 0-4.1-4.1l-.85.85"/><path d="M11.4 8.6a2.9 2.9 0 0 0-4.1 0l-2.6 2.6a2.9 2.9 0 0 0 4.1 4.1l.85-.85"/></symbol>
+<symbol id="reel-i-devices" viewBox="0 0 20 20"><rect x="1.75" y="3.75" width="11.5" height="8.5" rx="1.5"/><path d="M5.5 15.75h4M7.5 12.25v3.5"/><rect x="14.75" y="7.25" width="3.5" height="9" rx="1"/></symbol>
+<symbol id="reel-i-access" viewBox="0 0 20 20"><circle cx="10" cy="7" r="3.25"/><path d="M3.75 17a6.25 6.25 0 0 1 12.5 0"/></symbol>
+<symbol id="reel-i-notifications" viewBox="0 0 20 20"><path d="M5.25 13.75V9a4.75 4.75 0 0 1 9.5 0v4.75l1.5 1.75H3.75z"/><path d="M8.25 17.5h3.5"/></symbol>
+<symbol id="reel-i-general" viewBox="0 0 20 20"><path d="M3 6.25h7.5M14.5 6.25H17M3 13.75h2.5M9.5 13.75H17"/><circle cx="12.5" cy="6.25" r="2"/><circle cx="7.5" cy="13.75" r="2"/></symbol>
+<symbol id="reel-i-appearance" viewBox="0 0 20 20"><circle cx="10" cy="10" r="7.25"/><path d="M10 2.75a7.25 7.25 0 0 1 0 14.5z" fill="currentColor" stroke="none"/></symbol>
+<symbol id="reel-i-advanced" viewBox="0 0 20 20"><rect x="2.25" y="3.75" width="15.5" height="12.5" rx="2"/><path d="M5.75 8l2.5 2-2.5 2M10.25 12.25h4"/></symbol>
+<symbol id="reel-i-about" viewBox="0 0 20 20"><circle cx="10" cy="10" r="7.25"/><path d="M10 9.25v4.5M10 6.5h.01"/></symbol>
+<symbol id="reel-i-gear" viewBox="0 0 20 20"><path d="M8.55 4.59L8.81 2.49L11.19 2.49L11.45 4.59A5.6 5.6 0 0 1 12.8 5.15L14.47 3.85L16.15 5.53L14.85 7.2A5.6 5.6 0 0 1 15.41 8.55L17.51 8.81L17.51 11.19L15.41 11.45A5.6 5.6 0 0 1 14.85 12.8L16.15 14.47L14.47 16.15L12.8 14.85A5.6 5.6 0 0 1 11.45 15.41L11.19 17.51L8.81 17.51L8.55 15.41A5.6 5.6 0 0 1 7.2 14.85L5.53 16.15L3.85 14.47L5.15 12.8A5.6 5.6 0 0 1 4.59 11.45L2.49 11.19L2.49 8.81L4.59 8.55A5.6 5.6 0 0 1 5.15 7.2L3.85 5.53L5.53 3.85L7.2 5.15A5.6 5.6 0 0 1 8.55 4.59Z"/><circle cx="10" cy="10" r="2.4"/></symbol>
+</svg>

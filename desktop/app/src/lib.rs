@@ -15,13 +15,13 @@ mod notify;
 mod obsbox;
 mod page_errors;
 mod pages;
-mod panel;
 #[cfg(target_os = "linux")]
 mod portal;
 mod presence;
 mod runtime;
 mod session;
 mod setup;
+mod sheet;
 mod shell;
 mod standalone;
 mod startup;
@@ -382,7 +382,7 @@ pub fn run() {
         })
         .on_window_event(|window, event| match event {
             WindowEvent::Destroyed if window.label() == shell::MAIN => {
-                panel::gone();
+                sheet::gone();
                 if !updates::leaving() {
                     tracing::info!(
                         "the window is closed and its webview gone; the app goes on in the tray"

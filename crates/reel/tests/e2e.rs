@@ -4818,7 +4818,7 @@ async fn settings_save_live_with_undo_history_and_locks() {
         "restart-only keys are marked"
     );
     assert!(
-        page.contains("aria-current=\"page\">Ingest"),
+        page.contains(r#"data-section="ingest" title="Ingest" aria-current="page">"#),
         "the section is current"
     );
 
@@ -5315,7 +5315,7 @@ async fn settings_about_names_this_version_and_links_out_by_https_alone() {
     assert_eq!(status, 200);
     assert!(
         page.contains(
-            r#"<a href="/settings/about" data-section="about" aria-current="page">About"#
+            r#"<a href="/settings/about" data-section="about" title="About" aria-current="page">"#
         ),
         "About is a section of Settings, the one open"
     );
@@ -6604,8 +6604,12 @@ async fn built_in_accounts_sign_in_and_members_edit_their_own_clips() {
     );
     let lib = get("/", &mira).await.unwrap().text().await.unwrap();
     assert!(
-        !lib.contains("tab-settings"),
-        "no Settings tab for a member"
+        lib.contains(r#"<a class="gear" href="/settings/about" title="Settings""#),
+        "a member's gear leads to About"
+    );
+    assert!(
+        !lib.contains("data-admin"),
+        "a member's gear is not an admin's"
     );
     assert!(lib.contains("member"), "the menu says member");
 
@@ -11524,7 +11528,7 @@ async fn the_apps_parts_in_the_header_stay_hidden_in_a_browser() {
     assert!(
         html.contains(r#"<span class="sections-head app-link" hidden>This PC</span>"#)
             && html.contains(r#"<span class="sections-head">Library</span>"#)
-            && html.contains(r##"<a class="app-link" href="#" data-app-section="status" hidden>Status</a>"##),
+            && html.contains(r##"<a class="app-link" href="#" data-app-section="status" title="Status" hidden>"##),
         "the app's pages and a head over them alone are hidden until the app unhides them; a head over reel's sections shows in a browser"
     );
     assert_eq!(
@@ -11576,8 +11580,13 @@ async fn the_apps_parts_in_the_header_stay_hidden_in_a_browser() {
 fn settings_nav(html: &str) -> Vec<String> {
     let a = html.find("<nav class=\"sections\"").expect("the nav");
     let b = a + html[a..].find("</nav>").unwrap();
+    // a page's name is its label, after its tile; a head's is its text
     let text = |line: &str| {
-        let t = &line[line.find('>').unwrap() + 1..];
+        let from = match line.find(r#"<span class="label">"#) {
+            Some(at) => at + r#"<span class="label">"#.len(),
+            None => line.find('>').unwrap() + 1,
+        };
+        let t = &line[from..];
         t[..t.find('<').unwrap_or(t.len())].trim().to_string()
     };
     let attr = |line: &str, name: &str| {

@@ -439,18 +439,57 @@ dialog > footer { padding: 10px 14px; border-top: 1px solid var(--line); display
 .uploads:empty { display: none; }
 body.over::after { content: "Drop to upload"; position: fixed; inset: 12px; z-index: 50; display: grid; place-items: center; border: 2px dashed var(--accent); border-radius: var(--radius); background: var(--overlay); color: var(--text); font-size: var(--fs-l); pointer-events: none; }
 
-.settings { display: grid; grid-template-columns: 190px minmax(0, 760px); gap: 24px; align-items: start; max-width: 974px; margin-left: auto; margin-right: auto; }
-.page-head:has(~ .settings) { max-width: 974px; margin-left: auto; margin-right: auto; }
-/* sticky, and short enough to show its last entry where it starts, under the head */
-.sections { display: flex; flex-direction: column; gap: 1px; position: sticky; top: 66px; max-height: calc(100vh - 128px); overflow-y: auto; }
+.settings { display: grid; grid-template-columns: 210px minmax(0, 760px); gap: 24px; align-items: start; max-width: 994px; margin-left: auto; margin-right: auto; }
+.page-head:has(~ .settings) { max-width: 994px; margin-left: auto; margin-right: auto; }
+/* nav: from here to "nav end", the app keeps this block on its own pages and gives it to a
+   server page that has none: Settings' nav with each page's tile, a rail of tiles under 960 px,
+   the way back on a phone, and the header's gear. Sticky, and short enough to show its last entry
+   where it starts, under the head. */
+.sections { display: flex; flex-direction: column; gap: 2px; position: sticky; top: 66px; max-height: calc(100vh - 128px); overflow-y: auto; }
 .sections > * { flex-shrink: 0; }
-.sections a { display: flex; align-items: center; justify-content: space-between; height: var(--ctl); padding: 0 10px; border-radius: var(--radius); color: var(--text-2); border-left: 2px solid transparent; }
+.sections a { display: flex; align-items: center; gap: 10px; height: 34px; padding: 0 8px 0 4px; border-radius: 8px; color: var(--text-2); }
 .sections a:hover { background: var(--raised); color: var(--text); text-decoration: none; }
-.sections a[aria-current="page"] { color: var(--text); border-left-color: var(--accent); border-radius: 0; }
+.sections a .tile { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; border-radius: 7px; background: var(--raised); color: var(--text-2); }
+.sections a:hover .tile { background: var(--raised-2); color: var(--text); }
+.sections a .tile svg, .top .gear svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.sections a .label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sections a[aria-current="page"] { background: var(--raised); color: var(--text); font-weight: 500; }
+.sections a[aria-current="page"] .tile { background: var(--accent); color: var(--on-primary); }
 .sections a .n { color: var(--text-3); font-size: var(--fs-s); }
 .sections a .section-desc { display: none; }
-.sections .sections-head { display: block; padding: 12px 10px 4px; color: var(--text-3); font-size: var(--fs-s); }
-.sections-select { display: none; }
+.sections .sections-head { display: block; padding: 12px 8px 4px; color: var(--text-3); font-size: var(--fs-s); }
+.sections-select { display: none !important; }
+.settings-back { display: none; }
+.top .gear { flex: none; display: inline-flex; align-items: center; justify-content: center; width: var(--ctl); height: var(--ctl); margin-right: -8px; border-radius: var(--radius); color: var(--text-2); }
+.top .gear:hover { background: var(--raised); color: var(--text); text-decoration: none; }
+.top .gear[aria-current="page"] { color: var(--accent); }
+.top .gear svg { width: 18px; height: 18px; }
+@media (max-width: 959px) {
+  .settings:not([data-index]) { grid-template-columns: 44px minmax(0, 1fr); gap: 14px; }
+  .settings:not([data-index]) .sections { display: flex; align-items: center; gap: 2px; }
+  .settings:not([data-index]) .sections a { position: relative; width: 40px; height: 38px; padding: 0; justify-content: center; }
+  .settings:not([data-index]) .sections a[aria-current="page"] { background: none; }
+  .settings:not([data-index]) .sections a .label, .settings:not([data-index]) .sections a .section-desc { display: none; }
+  .settings:not([data-index]) .sections a .n { position: absolute; top: 0; right: 0; font-size: var(--fs-xs); }
+  .settings:not([data-index]) .sections .sections-head { width: 24px; height: 1px; margin: 6px 0; padding: 0; overflow: hidden; background: var(--line-2); color: transparent; }
+  .settings[data-index] { grid-template-columns: minmax(0, 1fr); }
+  .settings[data-index] .sections { position: static; max-height: none; overflow: visible; gap: 0; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); }
+  .settings[data-index] .sections a { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; column-gap: var(--s3); height: auto; min-height: 56px; padding: 9px 14px; color: var(--text); font-weight: 500; border-bottom: 1px solid var(--line); border-radius: 0; }
+  .settings[data-index] .sections a:last-of-type { border-bottom: 0; }
+  .settings[data-index] .sections a .tile { grid-column: 1; grid-row: 1 / span 2; align-self: center; }
+  .settings[data-index] .sections a .label { grid-column: 2; }
+  .settings[data-index] .sections a .n { grid-column: 3; grid-row: 1 / span 2; align-self: center; }
+  .settings[data-index] .sections a .section-desc { display: block; grid-column: 2; grid-row: 2; color: var(--text-2); font-size: var(--fs-s); font-weight: 400; }
+  .settings[data-index] .sections .sections-head { padding: 14px 14px 4px; border-bottom: 1px solid var(--line); }
+  .settings[data-index] #sections-body { display: none; }
+}
+@media (max-width: 599px) {
+  .settings:not([data-index]) { grid-template-columns: minmax(0, 1fr); }
+  .settings:not([data-index]) .sections { display: none; }
+  .settings:not([data-index]) .settings-back { display: inline-flex; align-items: center; gap: 2px; justify-self: start; margin: -4px 0 2px -4px; padding: 4px; color: var(--text-2); }
+  .settings-back svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+}
+/* nav end */
 .section-line { color: var(--text-2); margin-bottom: var(--gap-panels); max-width: 90ch; }
 .settings .panel { margin-bottom: var(--gap-panels); }
 .page-head .tools #settings-filter { width: 220px; }
@@ -972,16 +1011,6 @@ html[data-native-play] .play-overlay, html[data-native-play] .player .cover { di
   .wizard footer { flex-wrap: wrap; }
 }
 @media (max-width: 959px) {
-  .settings { grid-template-columns: 1fr; }
-  .sections { display: none; }
-  .sections-select { display: block; margin-bottom: 14px; width: 100%; }
-  .settings[data-index] .sections { display: flex; position: static; max-height: none; overflow: visible; gap: 0; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); }
-  .settings[data-index] .sections a { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: var(--s3); height: auto; min-height: 56px; padding: 9px 14px; color: var(--text); font-weight: 500; border-left: 0; border-bottom: 1px solid var(--line); border-radius: 0; }
-  .settings[data-index] .sections a:last-of-type { border-bottom: 0; }
-  .settings[data-index] .sections a .n { grid-column: 2; grid-row: 1 / span 2; align-self: center; }
-  .settings[data-index] .sections a .section-desc { display: block; grid-column: 1; grid-row: 2; color: var(--text-2); font-size: var(--fs-s); font-weight: 400; }
-  .settings[data-index] .sections .sections-head { padding: 14px 14px 4px; border-bottom: 1px solid var(--line); }
-  .settings[data-index] .sections-select, .settings[data-index] #sections-body { display: none; }
   .page-head .tools #settings-filter { width: 100%; }
 }
 @media (max-width: 719px) {

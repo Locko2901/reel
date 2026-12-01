@@ -188,7 +188,6 @@ export function settings() {
   const body = $('#sections-body');
   enhance(body);
   bindTips();
-  const select = $('#sections-select');
   function open(id, push) {
     if (push) scrollTo(0, 0);
     delete root.dataset.index;
@@ -198,11 +197,13 @@ export function settings() {
     tipHitsOff(body);
     $('#no-match').hidden = true;
     $$('.sections a[data-section]', root).forEach(a => { if (a.dataset.section === id) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
-    if (select) select.value = id;
     if (push) history.pushState(null, '', `/settings/${id}`);
   }
   $$('.sections a[data-section]', root).forEach(a => a.addEventListener('click', (e) => { e.preventDefault(); open(a.dataset.section, true); }));
-  select?.addEventListener('change', () => open(select.value, true));
+  // a nav taller than the window (the rail of tiles in a small one) scrolls on its own: the page
+  // shown stays in sight there
+  const nav = $('.sections', root), here = $('.sections a[aria-current="page"]', root);
+  if (nav && here && (here.offsetTop < nav.scrollTop || here.offsetTop + here.offsetHeight > nav.scrollTop + nav.clientHeight)) nav.scrollTop = here.offsetTop - nav.clientHeight / 2;
   const atIndex = () => location.pathname.replace(/\/$/, '') === '/settings';
   window.addEventListener('popstate', () => { open(atIndex() ? 'general' : location.pathname.split('/').pop(), false); if (atIndex()) root.dataset.index = ''; });
   const filter = $('#settings-filter');

@@ -102,15 +102,16 @@ page setup/img/app-settings.png first
 page setup/img/app-hotkeys-linux.png hotkeys
 page setup/img/app-settings-capture.png capture
 page setup/img/app-settings-connection.png server
-# Settings beside the library, on a window wide enough for it
+# Settings, a sheet over the library, on a 1920 px window; closed first, so it opens again
+xdotool key --window "$(window)" Escape 2>/dev/null || true
 b=$(logged "library loaded at=$HOST/$")
 "$APP" --page=/ > /dev/null 2>&1 || true
-waitlog "library loaded at=$HOST/$" 20 "the library before Settings beside it" "$b"
+waitlog "library loaded at=$HOST/$" 20 "the library before Settings over it" "$b"
 xdotool windowsize "$(window)" 1920 1000 2>/dev/null || true
 sleep 1.5
-b=$(logged "settings panel opens")
+b=$(logged "settings sheet opens")
 "$APP" --section=first > /dev/null 2>&1 || true
-waitlog "settings panel opens" 20 "Settings beside the library" "$b"
+waitlog "settings sheet opens" 20 "Settings over the library" "$b"
 sleep 2
 shot img/app-settings-beside.png
 echo done

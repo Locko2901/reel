@@ -7,13 +7,13 @@
   <div class="tools">{% if who.admin %}<input type="search" id="settings-filter" placeholder="Filter settings" aria-label="Filter settings" autocomplete="off">{% endif %}</div>
 </div>
 <div class="settings" id="settings" data-section="{{ section }}"{% if index %} data-index{% endif %}>
+  {% if who.admin %}<a class="settings-back" href="/settings"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M12.5 4.5 7 10l5.5 5.5"/></svg>Settings</a>{% endif %}
   <nav class="sections" aria-label="Sections">
     {% for e in nav_entries %}{% if e.head %}<span class="sections-head{% if e.app %} app-link{% endif %}"{% if e.app %} hidden{% endif %}>{{ e.label }}</span>
-    {% else if e.app %}<a class="app-link" href="#" data-app-section="{{ e.id }}" hidden>{{ e.label }}</a>
-    {% else %}<a href="/settings/{{ e.id }}" data-section="{{ e.id }}"{% if e.current %} aria-current="page"{% endif %}>{{ e.label }}{% if e.changed > 0 %} <span class="n">{{ e.changed }}</span>{% endif %}<span class="section-desc">{{ e.line }}</span></a>
+    {% else if e.app %}<a class="app-link" href="#" data-app-section="{{ e.id }}" title="{{ e.label }}" hidden><span class="tile"><svg viewBox="0 0 20 20" aria-hidden="true"><use href="/assets/settings-icons.svg#reel-i-{{ e.id }}"/></svg></span><span class="label">{{ e.label }}</span></a>
+    {% else %}<a href="/settings/{{ e.id }}" data-section="{{ e.id }}" title="{{ e.label }}"{% if e.current %} aria-current="page"{% endif %}><span class="tile"><svg viewBox="0 0 20 20" aria-hidden="true"><use href="/assets/settings-icons.svg#reel-i-{{ e.id }}"/></svg></span><span class="label">{{ e.label }}</span>{% if e.changed > 0 %} <span class="n">{{ e.changed }}</span>{% endif %}<span class="section-desc">{{ e.line }}</span></a>
     {% endif %}{% endfor %}
   </nav>
-  <select class="sections-select" id="sections-select" aria-label="Section">{% for s in sections %}<option value="{{ s.id }}"{% if s.current %} selected{% endif %}>{{ s.label }}</option>{% endfor %}</select>
   <div id="sections-body">
     {% for s in sections %}<p class="section-line" data-section="{{ s.id }}" data-docs="{{ s.docs }}" data-name="{{ s.label }}"{% if !who.standalone && s.id != "about" %} data-scope="every PC and browser"{% endif %}{% if !s.current %} hidden{% endif %}>{{ s.line }}</p>
     {% endfor %}

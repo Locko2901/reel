@@ -196,8 +196,9 @@ xdotool mousemove 640 760
 echo "Ctrl+Alt+H refused as held by another app; Ctrl+Alt+Y stays and works"
 
 HOST=$(echo "$SERVER" | sed -E 's#https?://([^:/]+).*#\1#')
-REEL_PAGE="library loaded at=$HOST/settings/general"
-APP_PAGE="library loaded at=localhost/index.html"
+# Settings is a sheet over the library: its pages load in the sheet's webview
+REEL_PAGE="settings sheet loaded at=$HOST/settings/general"
+APP_PAGE="settings sheet loaded at=localhost/index.html"
 SIGNIN_PAGE="library loaded at=$HOST/signin"
 FRONT_PAGE="library loaded at=$HOST/$"
 
@@ -213,6 +214,10 @@ if [ -n "$WIN" ]; then
     sleep 1.5
     import -display "$DISPLAY" -window "$WIN" "$SHOTS/settings-$section.png"
   done
+  # the sheet over the sign-in page closes before the sign-in
+  n=$(log_n 'settings sheet closes')
+  xdotool key Escape
+  wait_more 10 "Esc closing Settings before the sign-in" 'settings sheet closes' "$n"
   n=$(log_n "$SIGNIN_PAGE")
   "$APP" >/dev/null 2>&1 &
   wait_more 20 "the sign-in page in the window" "$SIGNIN_PAGE" "$n"
@@ -236,7 +241,7 @@ sleep 1
 import -display "$DISPLAY" -window root "$SHOTS/tray-menu.png"
 xdotool key Escape 2>/dev/null || true
 
-say "the app's pages: reel's shape under Settings, the same header as the server's"
+say "the app's pages: reel's shape under Settings, the same head as the server's"
 WIN=$(xdotool search --name '^reel$' | head -1 || true)
 [ -n "$WIN" ] || fail "no window for the shape check"
 xdotool mousemove 640 760
@@ -259,7 +264,8 @@ same_enough() { # same_enough <crop> <name> <most differing pixels>
   echo "$name: $n pixels differ, at most $most allowed"
   [ "${n:-999999}" -le "$most" ] || fail "the $name of the app's page differs from reel's by $n pixels"
 }
-same_enough 1280x49+0+0 header 600
+# the sheet's head on a 1280 x 820 window: Settings, the filter and the close button
+same_enough 1120x64+80+40 head 600
 convert "$SHOTS/shape-reel.png" "$SHOTS/shape-app.png" +append -crop 2560x560+0+0 +repage "$SHOTS/shape-side-by-side.png"
 
 say "Back and Forward across the switch, a section of reel's from the app's page, the app's from reel's"
@@ -271,20 +277,20 @@ xdotool key --clearmodifiers alt+Right
 wait_more 15 "Forward to the app's page" "$APP_PAGE" "$n"
 sleep 1
 # Library and storage in the nav of Essentials; then Status in the server's page's nav, at the same
-# place as the app's. The nav's rows: under This PC, Clips at y=198 to Status at 446, 31 px apart;
-# Library and storage at 511
-NAV_X=${REEL_E2E_NAV_X:-200}
-STORAGE_PAGE="library loaded at=$HOST/settings/storage"
+# place as the app's. The nav's rows in the sheet on a 1280 x 820 window: under This PC, Clips at
+# y=201 to Status at 489, 36 px apart; Library and storage at 560
+NAV_X=${REEL_E2E_NAV_X:-182}
+STORAGE_PAGE="settings sheet loaded at=$HOST/settings/storage"
 n=$(log_n 'app page section=first')
 "$APP" --section=first >/dev/null 2>&1 &
 wait_more 15 "Essentials" 'app page section=first' "$n"
 sleep 1
 n=$(log_n "$STORAGE_PAGE")
-xdotool mousemove "$NAV_X" "${REEL_E2E_NAV_STORAGE:-511}" click 1
+xdotool mousemove "$NAV_X" "${REEL_E2E_NAV_STORAGE:-560}" click 1
 wait_more 15 "Library and storage from the app's page" "$STORAGE_PAGE" "$n"
 sleep 2
 n=$(log_n "$APP_PAGE")
-xdotool mousemove "$NAV_X" "${REEL_E2E_NAV_STATUS:-446}" click 1
+xdotool mousemove "$NAV_X" "${REEL_E2E_NAV_STATUS:-489}" click 1
 wait_more 15 "Status from reel's page" "$APP_PAGE" "$n"
 log_has "handed over the shape" || fail "the server's page did not hand the shape over"
 n=$(log_n "$STORAGE_PAGE")
@@ -298,7 +304,7 @@ n=$(log_n 'app page section=first')
 "$APP" --section=first >/dev/null 2>&1 &
 wait_more 20 "Essentials" 'app page section=first' "$n"
 sleep 1
-walk=(clips:198 session:229 capture:260 hotkeys:291 games:322 upload:353 server:384 startup:415 status:446)
+walk=(clips:201 session:237 capture:273 hotkeys:309 games:345 upload:381 server:417 startup:453 status:489)
 for entry in "${walk[@]}"; do
   sec=${entry%%:*}
   n=$(log_n "app page section=$sec")
@@ -320,83 +326,65 @@ done
 xdotool mousemove 640 760
 echo "the nav opens each of this PC's pages, Back walks them, and the ids of the pages before open the pages that hold them now"
 
-say "Settings opened on a narrow window, then the window made wide: Settings beside the page it was opened from, and back"
+say "Settings as a sheet over the page it was opened from, on a 1280 px window and a small one, and Esc"
 WIN=$(xdotool search --name '^reel$' | head -1 || true)
-[ -n "$WIN" ] || fail "no window for Settings made wide"
+[ -n "$WIN" ] || fail "no window for the sheet"
 xdotool windowmove "$WIN" 0 0 windowsize "$WIN" 1280 820
-sleep 1
+n=$(log_n 'settings sheet closes')
+xdotool key Escape
+wait_more 10 "Esc closing Settings" 'settings sheet closes' "$n"
 LIBRARY_PAGE="library loaded at=$HOST/\$"
 n=$(log_n "$LIBRARY_PAGE")
 "$APP" --page=/ >/dev/null 2>&1 &
 wait_more 20 "the library" "$LIBRARY_PAGE" "$n"
-opens=$(log_n 'settings panel opens')
-n=$(log_n "$APP_PAGE")
+opens=$(log_n 'settings sheet opens')
+under=$(log_n 'library loaded at=localhost')
 "$APP" --section=clips >/dev/null 2>&1 &
-wait_more 20 "Settings as the full page of a 1280 px window" "$APP_PAGE" "$n"
+wait_more 20 "Settings as a sheet on a 1280 px window" 'settings sheet opens' "$opens"
 sleep 1
-[ "$(log_n 'settings panel opens')" = "$opens" ] || fail "Settings opened beside the page on a 1280 px window"
-n=$(log_n "$LIBRARY_PAGE")
-xdotool windowsize "$WIN" 1920 1000
-wait_more 20 "Settings beside the page once the window is wide" 'settings panel opens' "$opens"
-wait_more 20 "the library back beside Settings" "$LIBRARY_PAGE" "$n"
-sleep 2
-import -display "$DISPLAY" -window "$WIN" "$SHOTS/settings-widened.png"
-n=$(log_n "$APP_PAGE")
+[ "$(log_n 'library loaded at=localhost')" = "$under" ] || fail "Settings opened as the library's page, not as the sheet"
+import -display "$DISPLAY" -window "$WIN" "$SHOTS/settings-sheet.png"
+xdotool windowsize "$WIN" 720 480
+sleep 1.5
+import -display "$DISPLAY" -window "$WIN" "$SHOTS/settings-sheet-small.png"
 xdotool windowsize "$WIN" 1280 820
-wait_more 10 "Settings as the full page again on a narrow window" "$APP_PAGE" "$n"
-opens=$(log_n 'settings panel opens')
-n=$(log_n "$LIBRARY_PAGE")
-xdotool windowsize "$WIN" 1920 1000
-wait_more 20 "Settings beside the page again" 'settings panel opens' "$opens"
-wait_more 20 "the library beside Settings again" "$LIBRARY_PAGE" "$n"
 sleep 1
-n=$(log_n 'settings panel closes')
+n=$(log_n 'settings sheet closes')
 xdotool key Escape
-wait_more 10 "Esc closing Settings" 'settings panel closes' "$n"
-xdotool windowsize "$WIN" 1280 820
-sleep 1
-echo "Settings opened on a narrow window goes beside the page it came from once the window is wide, and back"
+wait_more 10 "Esc closing Settings" 'settings sheet closes' "$n"
+echo "Settings opens as a sheet over the page it was opened from, takes a small window whole, and Esc closes it"
 
-say "a wide window: Settings beside the library, a server's page in it, the page beside clicked, Esc"
-WIN=$(xdotool search --name '^reel$' | head -1 || true)
-[ -n "$WIN" ] || fail "no window for Settings beside the page"
-LIBRARY_PAGE="library loaded at=$HOST/\$"
-n=$(log_n "$LIBRARY_PAGE")
-"$APP" --page=/ >/dev/null 2>&1 &
-wait_more 20 "the library" "$LIBRARY_PAGE" "$n"
-xdotool windowmove "$WIN" 0 0 windowsize "$WIN" 1920 1000
+say "a server's page in the sheet, the library under it untouched, and a click beside the sheet"
+xdotool windowsize "$WIN" 1920 1000
 sleep 2
-n=$(log_n 'settings panel opens')
+n=$(log_n 'settings sheet opens')
 "$APP" --section=clips >/dev/null 2>&1 &
-wait_more 20 "Settings beside the library" 'settings panel opens' "$n"
-PANEL_STORAGE="settings panel loaded at=$HOST/settings/storage"
-n=$(log_n "$PANEL_STORAGE")
-beside=$(log_n "$STORAGE_PAGE")
+wait_more 20 "Settings over the library" 'settings sheet opens' "$n"
+n=$(log_n "$STORAGE_PAGE")
+under=$(log_n "library loaded at=$HOST/settings/storage")
 "$APP" --page=/settings/storage >/dev/null 2>&1 &
-wait_more 15 "Library and storage in the panel" "$PANEL_STORAGE" "$n"
-[ "$(log_n "$STORAGE_PAGE")" = "$beside" ] || fail "Library and storage opened in the library, not beside it"
+wait_more 15 "Library and storage in the sheet" "$STORAGE_PAGE" "$n"
+[ "$(log_n "library loaded at=$HOST/settings/storage")" = "$under" ] || fail "Library and storage opened in the library, not in the sheet"
 sleep 2
-import -display "$DISPLAY" -window "$WIN" "$SHOTS/settings-beside.png"
-# the header of the page beside, between its links and the search: nothing there navigates
-n=$(log_n 'settings panel closes')
-xdotool mousemove 1100 24 click 1
-sleep 1
-xdotool key Escape
-wait_more 10 "Esc on the page beside closing Settings" 'settings panel closes' "$n"
+import -display "$DISPLAY" -window "$WIN" "$SHOTS/settings-sheet-server-page.png"
+# left of the sheet (x 372 to 1548 on a 1920 px window): the dim
+n=$(log_n 'settings sheet closes')
+xdotool mousemove 120 500 click 1
+wait_more 10 "a click beside the sheet closing it" 'settings sheet closes' "$n"
 xdotool windowsize "$WIN" 1280 820
 sleep 1
-echo "on a wide window Settings opens beside the page, keeps the server's pages, and Esc closes it"
+echo "a server's page opens in the sheet, and a click beside it closes it"
 
 say "Settings history: The replay buffer changed on Essentials, on Advanced as this PC's change, its Revert puts it back"
 n=$(log_n 'app page section=first')
 "$APP" --section=first >/dev/null 2>&1 &
 wait_more 20 "Essentials" 'app page section=first' "$n"
 sleep 2
-xdotool mousemove ${REEL_E2E_BUFFER_GAMES:-930 320} click 1
+xdotool mousemove ${REEL_E2E_BUFFER_GAMES:-892 316} click 1
 wait_for 10 "The replay buffer saved as While a game runs" grep -q '"replay_buffer": "games"' "$ROOT/config/settings.json"
 grep -q '"key":"obs.replay_buffer","old":"always","new":"games","from":"settings"' "$ROOT/config/settings-history.jsonl" \
   || fail "the change is not in this PC's settings history: $(cat "$ROOT/config/settings-history.jsonl" 2>/dev/null)"
-ADVANCED_PAGE="library loaded at=$HOST/settings/advanced"
+ADVANCED_PAGE="settings sheet loaded at=$HOST/settings/advanced"
 n=$(log_n "$ADVANCED_PAGE")
 "$APP" --page=/settings/advanced >/dev/null 2>&1 &
 wait_more 20 "Advanced" "$ADVANCED_PAGE" "$n"
@@ -522,7 +510,7 @@ if [ -n "$WIN" ]; then
   xdotool key --clearmodifiers ctrl+comma
   wait_for 10 "the shortcut" log3_has "settings opened by the shortcut"
   "$APP" --section=server >/dev/null 2>&1 &
-  wait_for 10 "the settings view" log3_has 'window shows view="settings"'
+  wait_for 10 "the settings view" log3_has 'view="settings"'
   "$APP" --mode=standalone >/dev/null 2>&1 &
   wait_for 60 "standalone from the fallback" log3_has "standalone: reel serves on the loopback"
   "$APP" >/dev/null 2>&1 &

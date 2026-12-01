@@ -49,49 +49,71 @@ const fill = () => {
   }
 };
 
-// Under 960 px the nav is a select: the app's pages join the server's in it, in the nav's
-// groups, and open in the app.
-const choices = () => {
-  const select = document.getElementById('sections-select');
-  const call = window.__TAURI__?.core?.invoke;
-  if (!select || !call || select.querySelector('option[value^="app:"]')) return;
-  const standalone = document.body.hasAttribute('data-standalone');
-  const shows = (p) => !(p.standalone && !standalone) && !(p.paired && standalone);
-  const was = select.value;
-  const theirs = [...select.options];
-  const option = (value, label) => { const o = document.createElement('option'); o.value = value; o.textContent = label; return o; };
-  const out = [];
-  for (const [words, pages] of NAV) {
-    const items = pages.map(pageOf).filter(shows).map((p) => (p.app
-      ? option(`app:${p.id}`, APP_SECTIONS.find(([k]) => k === p.id)[1])
-      : theirs.find((o) => o.value === p.id))).filter(Boolean);
-    if (!items.length) continue;
-    if (!words) { out.push(...items); continue; }
-    const g = document.createElement('optgroup');
-    g.label = words;
-    g.append(...items);
-    out.push(g);
+// Every page's tile in the nav, the gear in the header, and the nav's look (reel.css's nav
+// block, NAV_CSS): a server older than the app has neither, and a page of one gets them here. The
+// icons are the app's sprite (ICONS), put in the page once; a server that has them draws its own.
+const look = () => {
+  const nav = navOf();
+  const header = document.querySelector('header.top');
+  if (!nav && !header) return;
+  if (!document.querySelector('style[data-reel-nav]')) {
+    const style = document.createElement('style');
+    style.dataset.reelNav = '';
+    style.textContent = `${NAV_CSS}\nheader.top nav a.tab-settings { display: none; }`;
+    document.head.append(style);
   }
-  const placed = new Set(out.flatMap((x) => (x.tagName === 'OPTGROUP' ? [...x.children] : [x])));
-  out.push(...theirs.filter((o) => !placed.has(o)));
-  select.replaceChildren(...out);
-  select.value = was;
-  select.addEventListener('change', (e) => {
-    if (!select.value.startsWith('app:')) return;
-    e.stopImmediatePropagation();
-    const id = select.value.slice(4);
-    select.value = document.getElementById('settings')?.dataset.section || was;
-    call('app_open_settings', { section: id, shape: null }).catch(() => {});
-  }, true);
+  const sprite = () => {
+    if (document.getElementById('reel-icons')) return;
+    const box = document.createElement('div');
+    box.id = 'reel-icons';
+    box.hidden = true;
+    box.innerHTML = ICONS;
+    document.body.prepend(box);
+  };
+  const use = (id) => `<svg viewBox="0 0 20 20" aria-hidden="true"><use href="#reel-i-${id}"/></svg>`;
+  if (header && !header.querySelector('.gear')) {
+    sprite();
+    const admin = !!header.querySelector('.tab-settings');
+    const gear = document.createElement('a');
+    gear.className = 'gear';
+    gear.href = admin ? '/settings' : '/settings/about';
+    if (admin) gear.dataset.admin = '';
+    gear.title = 'Settings';
+    gear.setAttribute('aria-label', 'Settings');
+    gear.innerHTML = use('gear');
+    (header.querySelector('.avatar') ? header.querySelector('.avatar').before(gear) : header.append(gear));
+  }
+  if (!nav) return;
+  for (const a of nav.querySelectorAll('a[data-section], a[data-app-section]')) {
+    if (a.querySelector('.tile')) continue;
+    sprite();
+    const id = a.dataset.section || a.dataset.appSection;
+    const words = [...a.childNodes].filter((n) => n.nodeType === Node.TEXT_NODE);
+    const label = document.createElement('span');
+    label.className = 'label';
+    label.textContent = words.map((n) => n.textContent).join('').trim();
+    words.forEach((n) => n.remove());
+    const tile = document.createElement('span');
+    tile.className = 'tile';
+    tile.innerHTML = use(id);
+    a.prepend(tile, label);
+    a.title ||= label.textContent;
+  }
+};
+
+// The name of a page of the nav, without its count or line.
+const nameOf = (id) => {
+  const a = navOf()?.querySelector(`a[data-section="${id}"]`);
+  return (a?.querySelector('.label')?.textContent || [...(a?.childNodes || [])].find((n) => n.nodeType === Node.TEXT_NODE)?.textContent || id).trim();
 };
 
 // A released server's Settings spread over the whole window: the same frame as the app's pages.
 const frame = () => {
   if (!document.getElementById('settings')) return;
   const style = document.createElement('style');
-  style.textContent = `.settings { max-width: 974px; margin-left: auto; margin-right: auto; }
-@media (min-width: 960px) { .settings { grid-template-columns: 190px minmax(0, 760px); gap: 24px; } }
-.page-head:has(~ .settings) { max-width: 974px; margin-left: auto; margin-right: auto; }
+  style.textContent = `.settings { max-width: 994px; margin-left: auto; margin-right: auto; }
+@media (min-width: 960px) { .settings { grid-template-columns: 210px minmax(0, 760px); gap: 24px; } }
+.page-head:has(~ .settings) { max-width: 994px; margin-left: auto; margin-right: auto; }
 .sections, body.has-appbar .sections { max-height: calc(100vh - 128px - var(--appbar)); }
 .sections > * { flex-shrink: 0; }`;
   document.head.append(style);
@@ -110,7 +132,8 @@ const count = async () => {
   if (was) was.replaceWith(span); else a.append(' ', span);
 };
 
-// In the window, Settings is the app's: it lists this PC's pages and the server's.
+// In the window, Settings is the app's: it lists this PC's pages and the server's. The header's
+// gear (a released server's Settings tab) and "," open it, for an admin and a member alike.
 const toSettings = (e) => {
   const call = window.__TAURI__?.core?.invoke;
   if (!call || document.documentElement.dataset.app !== 'desktop') return;
@@ -119,7 +142,7 @@ const toSettings = (e) => {
   call('app_open_settings', { section: null, shape: null }).catch(() => {});
 };
 document.addEventListener('click', (e) => {
-  if (e.button === 0 && !e.ctrlKey && !e.metaKey && !e.shiftKey && e.target.closest?.('header.top a[href="/settings"]')) toSettings(e);
+  if (e.button === 0 && !e.ctrlKey && !e.metaKey && !e.shiftKey && e.target.closest?.('header.top a[href="/settings"], header.top a.gear')) toSettings(e);
 }, true);
 document.addEventListener('keydown', (e) => {
   if (e.key !== ',' || e.ctrlKey || e.metaKey || e.altKey) return;
@@ -134,7 +157,6 @@ const sectionTop = (e) => {
   if (a && e.button === 0 && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey) setTimeout(() => scrollTo(0, 0));
 };
 document.addEventListener('click', sectionTop);
-document.addEventListener('change', (e) => { if (e.target.id === 'sections-select') setTimeout(() => scrollTo(0, 0)); });
 
 // A released server whose rows carry no question marks: they get the app's, by their keys, as a
 // server with them draws them. Its own filter still finds a row by the words in a tip.
@@ -179,7 +201,7 @@ const tips = () => {
   for (const line of body.querySelectorAll('.section-line[data-section]')) {
     const id = line.dataset.section;
     line.dataset.docs = id;
-    line.dataset.name = document.querySelector(`#sections-select option[value="${id}"]`)?.textContent || id;
+    line.dataset.name = nameOf(id);
     if (!standalone) line.dataset.scope = 'every PC and browser';
   }
   const style = document.createElement('style');
@@ -325,8 +347,28 @@ const settingsHistory = () => {
   load().then(merge);
 };
 
+// Whether the window's user is an admin, as the page's header says, for the app's nav: the
+// server pages it lists are the ones this user may open, whoever paired the PC. Said once the
+// page's own script has reached the app (it marks the page), so this call never stands in for it.
+const who = () => {
+  const header = document.querySelector('header.top');
+  const call = window.__TAURI__?.core?.invoke;
+  // the sign-in page has no one to tell of
+  if (!header?.querySelector('#user-btn') || !call) return;
+  const tell = () => {
+    if (document.documentElement.dataset.app !== 'desktop') return false;
+    const admin = !!header.querySelector('.gear[data-admin], .tab-settings');
+    call('app_status', { admin }).catch(() => {});
+    return true;
+  };
+  if (tell()) return;
+  const watch = new MutationObserver(() => { if (tell()) watch.disconnect(); });
+  watch.observe(document.documentElement, { attributes: true, attributeFilter: ['data-app'] });
+};
+
 // before the page's scripts run, which show and bind the app's pages in the nav they find
-document.addEventListener('readystatechange', () => { if (document.readyState === 'interactive') { frame(); fill(); choices(); } });
+document.addEventListener('readystatechange', () => { if (document.readyState === 'interactive') { frame(); fill(); look(); } });
+addEventListener('DOMContentLoaded', who);
 addEventListener('DOMContentLoaded', count);
 // after them: a server that draws its own question marks has marked its words by then
 addEventListener('DOMContentLoaded', tips);

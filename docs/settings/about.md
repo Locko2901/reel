@@ -3,7 +3,8 @@
 What this reel is, where its code and its docs are, its licence, and the work of others it ships
 with. Nothing on this page is a setting: it only says what is there. It is the last page of
 Settings, under **System**, and anyone signed in can read it: an admin among the other pages, a
-member from the menu behind their initial, **About**, and in the app's window under **System**.
+member from the gear beside their initial or the menu behind it, **About**, and in the app's
+window under **System**.
 
 ## reel {#reel}
 

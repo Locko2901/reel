@@ -177,6 +177,9 @@ pub struct Inner {
     pub asked: Option<String>,
     /// The shape of reel's Settings pages, as last known, and where from.
     pub shape: Option<(std::time::Instant, Shape, &'static str)>,
+    /// Whether the user signed in to the window is an admin, as the server's page last said: it
+    /// can differ from the user the PC was paired by, whom the device API answers for.
+    pub window_admin: Option<bool>,
     /// The OBS that came with the app, and its supervisor once the app runs it.
     pub bundled: Option<reel_desktop_core::bundled::Bundled>,
     pub obs_box: Option<crate::obsbox::ObsBox>,
@@ -579,6 +582,7 @@ impl Runtime {
             page_errors: Default::default(),
             asked: None,
             shape: None,
+            window_admin: None,
             bundled: detect_bundled(&app),
             obs_box: None,
             obs_task_problem: None,
@@ -1129,7 +1133,7 @@ impl Runtime {
     /// hotkeys its bar names. `own`: the library's own page, which alone may answer the update's
     /// question.
     /// `library`: the call comes from the library's webview, whose page the app watches; the
-    /// settings panel's pages call too.
+    /// settings sheet's pages call too.
     pub fn app_status(&self, own: bool, library: bool) -> serde_json::Value {
         static FIRST: std::sync::Once = std::sync::Once::new();
         FIRST.call_once(|| tracing::info!("the server's page reached the app"));
@@ -4699,12 +4703,26 @@ impl Runtime {
         self.lock().shape = Some((std::time::Instant::now(), shape, "page"));
     }
 
+    /// The server's page in the window said whether its user is an admin.
+    pub fn window_user(&self, admin: bool) {
+        let was = self.lock().window_admin.replace(admin);
+        if was != Some(admin) {
+            tracing::info!(admin, "the window's user, as the server's page says");
+        }
+    }
+
     /// What the app's own Settings section is drawn with: from the server's page (fresh for two
-    /// minutes), the local reel, the device API, the last known, or the built in shape.
+    /// minutes), the local reel, the device API, the last known, or the built in shape. Its
+    /// server pages are the ones the window's user may open: a member signed in on a PC an
+    /// admin paired gets About alone, and an admin on a member's PC every page.
     pub async fn page_shape(&self) -> serde_json::Value {
-        let (standalone, cached) = {
+        let (standalone, cached, window_admin) = {
             let g = self.lock();
-            (g.settings.mode == Mode::Standalone, g.shape.clone())
+            (
+                g.settings.mode == Mode::Standalone,
+                g.shape.clone(),
+                g.window_admin,
+            )
         };
         let base = self.library_base();
         let fresh = cached
@@ -4739,6 +4757,19 @@ impl Runtime {
         } else {
             known(self)
         };
+        if !standalone {
+            match window_admin {
+                Some(false) => {
+                    shape.sections.retain(|s| s.id == "about");
+                    shape.who.admin = false;
+                }
+                Some(true) if shape.sections.iter().all(|s| s.id == "about") => {
+                    shape.sections = self.built_in_shape().sections;
+                    shape.who.admin = true;
+                }
+                _ => {}
+            }
+        }
         if let Some(o) = self.lock().offline.as_ref() {
             shape.health = ShapeHealth {
                 state: "err".into(),

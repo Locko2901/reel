@@ -1,12 +1,17 @@
 //! Copies reel's stylesheet, fonts and shared scripts from web/assets into the app's pages.
 use std::path::Path;
 
-/// The tips' block of reel.css on its own, for the app's page under a server's stylesheet that
-/// has none; shell.rs gives the same block to such a server's pages.
-fn tips(css: &str) -> std::io::Result<&str> {
-    match (css.find("/* tips:"), css.find("/* tips end */")) {
+/// A marked block of reel.css on its own (the tips', the nav's), for the app's page under a
+/// server's stylesheet that has none; shell.rs gives the same block to such a server's pages.
+fn block<'a>(css: &'a str, name: &str) -> std::io::Result<&'a str> {
+    match (
+        css.find(&format!("/* {name}:")),
+        css.find(&format!("/* {name} end */")),
+    ) {
         (Some(from), Some(to)) if from < to => Ok(&css[from..to]),
-        _ => Err(std::io::Error::other("reel.css has no tips block")),
+        _ => Err(std::io::Error::other(format!(
+            "reel.css has no {name} block"
+        ))),
     }
 }
 
@@ -17,7 +22,16 @@ fn copy_assets() -> std::io::Result<()> {
     std::fs::create_dir_all(out.join("fonts"))?;
     std::fs::copy(web.join("reel.css"), out.join("reel.css"))?;
     let css = std::fs::read_to_string(web.join("reel.css"))?;
-    std::fs::write(out.join("tips.css"), tips(&css)?)?;
+    std::fs::write(out.join("tips.css"), block(&css, "tips")?)?;
+    std::fs::write(out.join("nav.css"), block(&css, "nav")?)?;
+    std::fs::copy(
+        web.join("settings-icons.svg"),
+        out.join("settings-icons.svg"),
+    )?;
+    println!(
+        "cargo:rerun-if-changed={}",
+        web.join("settings-icons.svg").display()
+    );
     std::fs::create_dir_all(out.join("js"))?;
     for js in ["switch.js", "walk.js", "record.js", "appbar.js", "tip.js"] {
         std::fs::copy(web.join("js").join(js), out.join("js").join(js))?;

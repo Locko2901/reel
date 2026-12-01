@@ -1,54 +1,90 @@
-//! Settings docked along the window's left edge, in a webview of its own beside the page the
-//! library webview shows, on a window 1600 px wide or more; on a narrower one Settings is the
-//! full page, as before. Made when it first opens, kept while the window lives.
+//! Settings as a sheet over the page the library shows, in a webview of its own placed in the
+//! middle of the window: up to 1120 by 900 with a margin round it, a step bigger on a wide
+//! window, the whole window when it is small. The library's page dims round it, draws its edge
+//! and shadow, and takes a click outside it (sheet.js). The sheet is opaque with square
+//! corners: a transparent webview draws black over its sibling on WebKitGTK and keeps its last
+//! picture under the next. Made when it first opens, kept while the window lives.
 use crate::shell::{self, View};
-use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 use tauri::webview::{PageLoadEvent, WebviewBuilder};
 use tauri::{AppHandle, Emitter, EventTarget, LogicalPosition, LogicalSize, Manager, Url, Webview};
 
-pub const PANEL: &str = "settings";
-
-/// From under the header of reel's pages to above the app's bar.
-const TOP: f64 = 48.0;
-const BAR: f64 = 30.0;
-
-/// The window widths where the panel takes its two sizes; under `NARROW` there is none.
-const WIDE: f64 = 2200.0;
-const NARROW: f64 = 1600.0;
-/// Nav and column as on the full page; under 960 px the nav is the select at the top.
-const FULL: f64 = 980.0;
-const SMALL: f64 = 760.0;
+/// The sheet's webview; the server's pages are granted their commands in it by this label.
+pub const SHEET: &str = "settings";
 
 static OPEN: AtomicBool = AtomicBool::new(false);
-static FITS: AtomicBool = AtomicBool::new(false);
 static LIBRARY_ON_SERVER: AtomicBool = AtomicBool::new(false);
 static MAKING: AtomicBool = AtomicBool::new(false);
-/// The width the page beside was last given, 0 while the panel is closed.
-static SHOWN: AtomicU32 = AtomicU32::new(0);
-/// What the panel was asked to show while it was being made.
+/// Where the sheet is on the window now.
+static AT: Mutex<Sheet> = Mutex::new(Sheet {
+    x: 0.0,
+    y: 0.0,
+    w: 1184.0,
+    h: 748.0,
+    zoom: 1.0,
+    full: false,
+});
+/// What the sheet was asked to show while it was being made.
 static WANTED: Mutex<Option<To>> = Mutex::new(None);
 /// The page the library showed last other than Settings: Settings shown as the full page goes
-/// beside it once the window is wide enough for the panel.
+/// into the sheet over it.
 static UNDER: Mutex<Option<Url>> = Mutex::new(None);
-#[cfg(target_os = "linux")]
-static PX: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(FULL as i32);
 
-/// What the panel shows: a page of the app's Settings, or one of the server's.
+/// What the sheet shows: a page of the app's Settings, or one of the server's.
 #[derive(Debug, Clone, PartialEq)]
 pub enum To {
     App(Option<String>),
     Page(Url),
 }
 
-/// The panel's width on a window this wide, if it has one.
-pub fn width_for(window: f64) -> Option<f64> {
-    if window >= WIDE {
-        Some(FULL)
-    } else if window >= NARROW {
-        Some(SMALL)
+/// The sheet on a window: its place and size in logical pixels, the zoom its pages take, and
+/// whether it is the whole window.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Sheet {
+    pub x: f64,
+    pub y: f64,
+    pub w: f64,
+    pub h: f64,
+    pub zoom: f64,
+    pub full: bool,
+}
+
+/// Under this the sheet is the whole window.
+const SMALL_W: f64 = 1000.0;
+const SMALL_H: f64 = 560.0;
+
+/// The sheet on a window this size: Settings' frame (994 px) and its padding, up to 1120 by 900,
+/// with a margin of 48 by 36 round it, all
+/// a step bigger (1.05) from 1800 px wide and two (1.2) from 2400 px, so its rows read on a big
+/// screen; the whole window under 1000 by 560.
+pub fn sheet_for(w: f64, h: f64) -> Sheet {
+    if w < SMALL_W || h < SMALL_H {
+        return Sheet {
+            x: 0.0,
+            y: 0.0,
+            w,
+            h,
+            zoom: 1.0,
+            full: true,
+        };
+    }
+    let zoom = if w >= 2400.0 {
+        1.2
+    } else if w >= 1800.0 {
+        1.05
     } else {
-        None
+        1.0
+    };
+    let sw = (w - 96.0 * zoom).min(1120.0 * zoom).round();
+    let sh = (h - 72.0 * zoom).min(900.0 * zoom).round();
+    Sheet {
+        x: ((w - sw) / 2.0).round(),
+        y: ((h - sh) / 2.0).round(),
+        w: sw,
+        h: sh,
+        zoom,
+        full: false,
     }
 }
 
@@ -68,8 +104,8 @@ pub fn is_settings(url: &Url) -> bool {
                 .any(|(k, v)| k == "to" && settings_path(v.split(['?', '#']).next().unwrap_or(""))))
 }
 
-/// Whether the panel keeps a navigation: the app's own page, Settings' pages and the sign-in on
-/// the way; any other page of the server opens beside it.
+/// Whether the sheet keeps a navigation: the app's own page, Settings' pages and the sign-in on
+/// the way; any other page of the server opens in the library under it, and the sheet closes.
 pub fn keeps(url: &Url) -> bool {
     shell::is_local(url)
         || !matches!(url.scheme(), "http" | "https")
@@ -77,32 +113,21 @@ pub fn keeps(url: &Url) -> bool {
         || url.path() == "/signin"
 }
 
-/// Whether Settings opens in the panel now: the window wide enough, the library on a page of the
-/// server.
-pub fn docks(app: &AppHandle) -> bool {
-    let Some(window) = app.get_window(shell::MAIN) else {
-        return false;
-    };
-    let on_server = app
-        .get_webview(shell::LIBRARY)
-        .and_then(|w| w.url().ok())
-        .is_some_and(|u| !shell::shows_app_page(Some(&u)));
-    width_for(shell::logical_size(&window).0).is_some() && on_server
+/// Whether Settings opens as the sheet: whenever there is a library (a server, or reel on this
+/// PC), the offline page under it included. With none the window is Settings itself.
+pub fn opens_as_sheet(app: &AppHandle) -> bool {
+    app.get_window(shell::MAIN).is_some() && shell::has_server(app)
 }
 
 pub fn is_open() -> bool {
     OPEN.load(Ordering::SeqCst)
 }
 
-/// The library goes to `url`: a page of Settings goes to the panel instead while it docks. From
-/// the library's navigation hook, which can ask the webviews nothing.
+/// The library goes to `url`: a page of Settings goes to the sheet instead. From the library's
+/// navigation hook, which can ask the webviews nothing.
 pub fn library_goes(app: &AppHandle, url: &Url) -> bool {
     let server = !shell::is_local(url) && matches!(url.scheme(), "http" | "https");
-    if server
-        && is_settings(url)
-        && FITS.load(Ordering::SeqCst)
-        && LIBRARY_ON_SERVER.load(Ordering::SeqCst)
-    {
+    if server && is_settings(url) && LIBRARY_ON_SERVER.load(Ordering::SeqCst) {
         let (app, url) = (app.clone(), url.clone());
         tauri::async_runtime::spawn(async move { open(&app, To::Page(url)) });
         return false;
@@ -111,25 +136,27 @@ pub fn library_goes(app: &AppHandle, url: &Url) -> bool {
     true
 }
 
-/// A page of the library loaded: it moves right of the open panel, if one is. Settings loaded
-/// as the full page of a wide window goes into the panel: the window was made wide on it, or
-/// WebView2 named the page after the resize had passed.
+/// A page of the library loaded: it dims under the open sheet, if one is. Settings loaded as
+/// the library's full page while there is a library (the window after an update, a page of
+/// Settings reached some other way) goes into the sheet over the page it was opened from.
 pub fn library_loaded(webview: &Webview, url: &Url) {
     keep_under(url);
-    let w = SHOWN.load(Ordering::SeqCst);
-    let _ = webview.eval(format!("window.__reelPanel && window.__reelPanel({w})"));
-    if FITS.load(Ordering::SeqCst) && !is_open() && moves(url).is_some() {
+    let _ = webview.eval(format!(
+        "window.__reelSheet && window.__reelSheet({})",
+        under_words()
+    ));
+    if !is_open() && moves(url).is_some() {
         let app = webview.app_handle().clone();
         tauri::async_runtime::spawn(async move {
             if let Some(l) = app.get_webview(shell::LIBRARY) {
-                widened(&app, &l);
+                into_sheet(&app, &l);
             }
         });
     }
 }
 
-/// The library is about to show Settings as the full page: the page it leaves is the one
-/// Settings goes beside on a wider window.
+/// The library is about to show Settings as the full page: the page it leaves is the one the
+/// sheet goes over.
 pub fn library_leaves(library: &Webview) {
     if let Ok(url) = library.url() {
         keep_under(&url);
@@ -142,7 +169,7 @@ fn keep_under(url: &Url) {
     }
 }
 
-/// Whether Settings can go beside a page of the library: not one of Settings' own, and not a
+/// Whether the sheet can go over a page of the library: not one of Settings' own, and not a
 /// way in, whose ticket is used once.
 fn is_under(url: &Url) -> bool {
     if shell::is_local(url) {
@@ -151,7 +178,7 @@ fn is_under(url: &Url) -> bool {
     matches!(url.scheme(), "http" | "https") && !is_settings(url) && url.path() != "/app/open"
 }
 
-/// What the panel takes over from the library when the library shows Settings as the full page.
+/// What the sheet takes over from the library when the library shows Settings as the full page.
 fn moves(page: &Url) -> Option<To> {
     if shell::page_of(page) == Some(View::Settings) {
         let section = page.fragment().filter(|s| shell::section_ok(s));
@@ -160,23 +187,23 @@ fn moves(page: &Url) -> Option<To> {
     (is_settings(page) && page.path() != "/app/open").then(|| To::Page(page.clone()))
 }
 
-/// Where the library goes when Settings, the full page, moves into the panel.
+/// Where the library goes when Settings, the full page, moves into the sheet.
 #[derive(Debug, PartialEq)]
-enum Beside {
+enum Under {
     Page(Url),
     Home,
     /// Under one of the app's own pages (offline, setup) or with no server, Settings stays the
-    /// full page, as it opens there on a wide window.
+    /// full page.
     Stays,
 }
 
-fn beside(under: Option<&Url>, base: &str) -> Beside {
+fn under(last: Option<&Url>, base: &str) -> Under {
     let origin = Url::parse(base).ok().map(|b| b.origin());
-    match under {
-        _ if origin.is_none() => Beside::Stays,
-        Some(u) if shell::is_local(u) => Beside::Stays,
-        Some(u) if Some(u.origin()) == origin => Beside::Page(u.clone()),
-        _ => Beside::Home,
+    match last {
+        _ if origin.is_none() => Under::Stays,
+        Some(u) if shell::is_local(u) => Under::Stays,
+        Some(u) if Some(u.origin()) == origin => Under::Page(u.clone()),
+        _ => Under::Home,
     }
 }
 
@@ -184,11 +211,11 @@ fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     m.lock().unwrap_or_else(|e| e.into_inner())
 }
 
-/// Opens the panel on a page, making it first when the window has none yet.
+/// Opens the sheet on a page, making it first when the window has none yet.
 pub fn open(app: &AppHandle, to: To) {
-    if let Some(p) = app.get_webview(PANEL) {
-        go(&p, to);
-        show(app, &p);
+    if let Some(s) = app.get_webview(SHEET) {
+        go(&s, to);
+        show(app, &s);
         return;
     }
     *lock(&WANTED) = Some(to);
@@ -202,24 +229,24 @@ pub fn open(app: &AppHandle, to: To) {
         MAKING.store(false, Ordering::SeqCst);
         let to = lock(&WANTED).take();
         match (made, to) {
-            (Ok(p), Some(to)) => {
-                go(&p, to);
-                show(&app, &p);
+            (Ok(s), Some(to)) => {
+                go(&s, to);
+                show(&app, &s);
             }
             (Ok(_), None) => {}
-            (Err(e), _) => tracing::warn!(error = %e, "the settings panel could not be made"),
+            (Err(e), _) => tracing::warn!(error = %e, "the settings sheet could not be made"),
         }
     });
 }
 
-/// The panel's close button, Esc, and Settings in the header while it is open; `from` names
+/// The sheet's ×, Esc, a click beside it, and the header's gear while it is open; `from` names
 /// the webview that asked, for the log.
 pub fn close(app: &AppHandle, from: &str) {
     if !OPEN.swap(false, Ordering::SeqCst) {
         return;
     }
-    if let Some(p) = app.get_webview(PANEL) {
-        put(&p, false);
+    if let Some(s) = app.get_webview(SHEET) {
+        put(&s, false);
     }
     if let Some(w) = app.get_window(shell::MAIN) {
         shell::layout(&w);
@@ -227,25 +254,25 @@ pub fn close(app: &AppHandle, from: &str) {
     if let Some(l) = app.get_webview(shell::LIBRARY) {
         let _ = l.set_focus();
     }
-    tracing::info!(from, "settings panel closes");
+    tracing::info!(from, "settings sheet closes");
 }
 
-/// The window was closed: a new one starts without a panel.
+/// The window was closed: a new one starts without a sheet.
 pub fn gone() {
     OPEN.store(false, Ordering::SeqCst);
     *lock(&UNDER) = None;
 }
 
-fn go(p: &Webview, to: To) {
+fn go(s: &Webview, to: To) {
     match to {
         To::Page(url) => {
-            let _ = p.navigate(url);
+            let _ = s.navigate(url);
         }
         To::App(section) => {
-            let on = p.url().ok();
+            let on = s.url().ok();
             if on.as_ref().and_then(shell::page_of) == Some(View::Settings) {
-                if let Some(s) = section {
-                    let _ = p.emit_to(EventTarget::labeled(PANEL), "open-section", s);
+                if let Some(id) = section {
+                    let _ = s.emit_to(EventTarget::labeled(SHEET), "open-section", id);
                 }
                 return;
             }
@@ -253,106 +280,102 @@ fn go(p: &Webview, to: To) {
             let on_server = on.is_some_and(|u| matches!(u.scheme(), "http" | "https"));
             if section.is_some() || !on_server {
                 let page = match section {
-                    Some(s) => format!("{}#{s}", shell::SETTINGS_PAGE),
+                    Some(id) => format!("{}#{id}", shell::SETTINGS_PAGE),
                     None => shell::SETTINGS_PAGE.to_string(),
                 };
-                let _ = p.navigate(shell::local_url(&page));
+                let _ = s.navigate(shell::local_url(&page));
             }
         }
     }
 }
 
-fn show(app: &AppHandle, p: &Webview) {
+fn show(app: &AppHandle, s: &Webview) {
     let was = OPEN.swap(true, Ordering::SeqCst);
     if let Some(w) = app.get_window(shell::MAIN) {
         shell::layout(&w);
     }
-    put(p, true);
-    focus(p);
+    put(s, true);
+    focus(s);
     if !was {
-        tracing::info!("settings panel opens");
+        // its page comes up into place as the library dims
+        let _ = s.eval("window.__reelSheetOpens && window.__reelSheetOpens()");
+        tracing::info!("settings sheet opens");
     }
 }
 
-/// The keys go to the panel's page once it is open, so Esc closes it without a click first.
-fn focus(p: &Webview) {
-    let _ = p.set_focus();
+/// The keys go to the sheet's page once it is open, so Esc closes it without a click first.
+fn focus(s: &Webview) {
+    let _ = s.set_focus();
     // the overlay places it on its next allocation: the focus is taken again after that
     #[cfg(target_os = "linux")]
-    let _ = p.with_webview(|pv| {
+    let _ = s.with_webview(|pv| {
         use gtk::prelude::*;
         let view = pv.inner();
         webkit2gtk::glib::timeout_add_local_once(std::time::Duration::from_millis(60), move || {
             view.grab_focus();
         });
     });
-    let _ = p.eval("window.focus()");
+    let _ = s.eval("window.focus()");
 }
 
-/// Shows or hides the panel. On Linux a hidden overlay child can leave its last picture on the
+/// Shows or hides the sheet. On Linux a hidden overlay child can leave its last picture on the
 /// screen when it is hidden during a resize: the overlay moves it out of the window instead.
-fn put(p: &Webview, open: bool) {
+fn put(s: &Webview, open: bool) {
     #[cfg(target_os = "linux")]
     {
         use gtk::prelude::*;
         let _ = open;
-        let _ = p.with_webview(|pv| pv.inner().queue_resize());
+        let _ = s.with_webview(|pv| pv.inner().queue_resize());
     }
     #[cfg(not(target_os = "linux"))]
     {
-        let _ = if open { p.show() } else { p.hide() };
+        let _ = if open { s.show() } else { s.hide() };
     }
 }
 
-/// After a resize: the panel's size and place, the page beside it, and Settings moved between
-/// the panel and the full page when the window crosses 1600 px.
+/// What the library's page is told: where the sheet is, or 0 while it is closed.
+fn under_words() -> String {
+    if !is_open() {
+        return "0".into();
+    }
+    let s = *lock(&AT);
+    format!(
+        "{{x:{},y:{},w:{},h:{},full:{}}}",
+        s.x, s.y, s.w, s.h, s.full
+    )
+}
+
+/// After a resize: the sheet's size and place, the zoom of its pages, and the dim round it.
 pub fn layout(window: &tauri::Window, w: f64, h: f64) {
-    let width = width_for(w);
-    FITS.store(width.is_some(), Ordering::SeqCst);
+    let sheet = sheet_for(w, h);
+    let moved = {
+        let mut at = lock(&AT);
+        let moved = *at != sheet;
+        *at = sheet;
+        moved
+    };
     let app = window.app_handle();
-    let library = app.get_webview(shell::LIBRARY);
-    if let Some(l) = &library {
-        match app.get_webview(PANEL) {
-            Some(p) if is_open() && width.is_none() => narrowed(&p, l),
-            _ if !is_open() && width.is_some() => widened(app, l),
-            _ => {}
+    if let Some(s) = app.get_webview(SHEET) {
+        if is_open() {
+            let _ = s.set_position(LogicalPosition::new(sheet.x, sheet.y));
+            let _ = s.set_size(LogicalSize::new(sheet.w, sheet.h));
+            if moved {
+                put(&s, true);
+            }
         }
+        let _ = s.set_zoom(sheet.zoom);
     }
-    let panel = app.get_webview(PANEL);
-    let shown = if is_open() { width.unwrap_or(0.0) } else { 0.0 };
-    SHOWN.store(shown as u32, Ordering::SeqCst);
-    if let Some(p) = &panel {
-        if shown > 0.0 {
-            let _ = p.set_position(LogicalPosition::new(0.0, TOP));
-            let _ = p.set_size(LogicalSize::new(shown, (h - TOP - BAR).max(100.0)));
-        }
-        // closed, it keeps its width: its page does not reflow out of sight
-        #[cfg(target_os = "linux")]
-        if shown > 0.0 && PX.swap(shown as i32, Ordering::SeqCst) != shown as i32 {
-            put(p, true);
-        }
-    }
-    if let Some(l) = &library {
-        let _ = l.eval(format!("window.__reelPanel && window.__reelPanel({shown})"));
+    if let Some(l) = app.get_webview(shell::LIBRARY) {
+        let _ = l.eval(format!(
+            "window.__reelSheet && window.__reelSheet({})",
+            under_words()
+        ));
     }
 }
 
-fn narrowed(p: &Webview, l: &Webview) {
-    OPEN.store(false, Ordering::SeqCst);
-    put(p, false);
-    if let Ok(page) = p.url() {
-        if matches!(page.scheme(), "http" | "https") || shell::is_local(&page) {
-            library_leaves(l);
-            let _ = l.navigate(page);
-        }
-    }
-    tracing::info!("settings panel closes: the window is too narrow, its page is the full page");
-}
-
-/// The window is wide enough for the panel: Settings shown as the full page moves into it, and
-/// the library goes back to the page Settings was opened from, as if it had opened on this
-/// window.
-fn widened(app: &AppHandle, l: &Webview) {
+/// Settings shown as the library's full page while there is a library: it moves into the
+/// sheet, and the library goes back to the page Settings was opened from.
+fn into_sheet(app: &AppHandle, l: &Webview) {
     if MAKING.load(Ordering::SeqCst) || is_open() {
         return;
     }
@@ -362,29 +385,29 @@ fn widened(app: &AppHandle, l: &Webview) {
     let Some(rt) = app.try_state::<crate::runtime::Runtime>() else {
         return;
     };
-    let to_page = match beside(lock(&UNDER).as_ref(), &rt.library_base()) {
-        Beside::Stays => return,
-        Beside::Page(url) => {
+    let to_page = match under(lock(&UNDER).as_ref(), &rt.library_base()) {
+        Under::Stays => return,
+        Under::Page(url) => {
             let at = shell::where_to(&url);
             let _ = l.navigate(url);
             at
         }
-        Beside::Home => {
+        Under::Home => {
             rt.go_library("/");
             "the library".to_string()
         }
     };
-    tracing::info!(beside = %to_page, "settings goes into the panel: the window is wide");
+    tracing::info!(under = %to_page, "settings goes into the sheet");
     open(app, to);
 }
 
-/// Where the open panel is, for the window after an update: the app's section, or the server's
+/// Where the open sheet is, for the window after an update: the app's section, or the server's
 /// path.
 pub fn place(app: &AppHandle) -> Option<String> {
     if !is_open() {
         return None;
     }
-    let url = app.get_webview(PANEL)?.url().ok()?;
+    let url = app.get_webview(SHEET)?.url().ok()?;
     if shell::is_local(&url) {
         let section = url
             .fragment()
@@ -398,7 +421,7 @@ pub fn place(app: &AppHandle) -> Option<String> {
     })
 }
 
-/// The panel again where `place` said it was.
+/// The sheet again where `place` said it was.
 pub fn reopen(app: &AppHandle, at: &str) {
     let to = match at.strip_prefix("app:") {
         Some(s) => To::App(Some(s.to_string()).filter(|s| shell::section_ok(s))),
@@ -413,12 +436,8 @@ pub fn reopen(app: &AppHandle, at: &str) {
         }
         None => return,
     };
-    let fits = app
-        .get_window(shell::MAIN)
-        .is_some_and(|w| width_for(shell::logical_size(&w).0).is_some());
     match to {
-        to if fits => open(app, to),
-        // a window too narrow for the panel shows its page as the full page
+        to if opens_as_sheet(app) => open(app, to),
         To::App(section) => shell::show(app, View::Settings, section.as_deref()),
         To::Page(url) => {
             if let Some(l) = app.get_webview(shell::LIBRARY) {
@@ -434,7 +453,7 @@ fn make(app: &AppHandle) -> tauri::Result<Webview> {
         .ok_or(tauri::Error::WindowNotFound)?;
     let handle = app.clone();
     let builder = WebviewBuilder::new(
-        PANEL,
+        SHEET,
         tauri::WebviewUrl::External("about:blank".parse().expect("blank url")),
     )
     .background_color(shell::BACKGROUND)
@@ -442,56 +461,58 @@ fn make(app: &AppHandle) -> tauri::Result<Webview> {
     .initialization_script(script(true))
     .initialization_script(shell::server_nav())
     .on_navigation(move |url| {
-        tracing::info!(to = %shell::where_to(url), "settings panel goes to");
+        tracing::info!(to = %shell::where_to(url), "settings sheet goes to");
         if keeps(url) {
             return true;
         }
+        // a page of the library asked for from the sheet: it opens under it, and the sheet goes
         let (app, url) = (handle.clone(), url.clone());
         tauri::async_runtime::spawn(async move {
             if let Some(l) = app.get_webview(shell::LIBRARY) {
                 let _ = l.navigate(url);
             }
+            close(&app, "a page of the library");
         });
         false
     })
     .on_page_load(|_, payload| {
         if let PageLoadEvent::Finished = payload.event() {
-            tracing::info!(at = %shell::where_to(payload.url()), "settings panel loaded");
+            tracing::info!(at = %shell::where_to(payload.url()), "settings sheet loaded");
         }
     })
     .on_download(|_, _| true);
-    let p = shell::add_beside(app, &window, builder)?;
+    let s = shell::add_beside(app, &window, builder)?;
     #[cfg(windows)]
-    crate::downloads::attach(&p);
+    crate::downloads::attach(&s);
     #[cfg(target_os = "linux")]
-    overlay(&p);
+    overlay(&s);
     #[cfg(not(target_os = "linux"))]
-    let _ = p.hide();
-    tracing::info!("settings panel made");
-    Ok(p)
+    let _ = s.hide();
+    tracing::info!("settings sheet made");
+    Ok(s)
 }
 
-/// The script the app runs on every page of both webviews for the panel.
-pub fn script(panel: bool) -> String {
+/// The script the app runs on every page of both webviews for the sheet.
+pub fn script(sheet: bool) -> String {
     format!(
-        "(() => {{ const PANEL = {panel};\n{}\n}})();",
-        include_str!("panel.js")
+        "(() => {{ const SHEET = {sheet};\n{}\n}})();",
+        include_str!("sheet.js")
     )
 }
 
 /// WebKitGTK's child webviews share one GtkBox, which stacks them and ignores their bounds: the
-/// panel goes into an overlay over the library instead, placed by the overlay itself.
+/// sheet goes into an overlay over the library instead, placed by the overlay itself.
 #[cfg(target_os = "linux")]
-fn overlay(panel: &Webview) {
+fn overlay(sheet: &Webview) {
     use gtk::prelude::*;
-    let _ = panel.with_webview(move |pv| {
+    let _ = sheet.with_webview(move |pv| {
         let view: gtk::Widget = pv.inner().upcast();
         let Some(parent) = view.parent().and_then(|p| p.downcast::<gtk::Box>().ok()) else {
-            tracing::warn!("settings panel: no box to take it from");
+            tracing::warn!("settings sheet: no box to take it from");
             return;
         };
         let Some(library) = parent.children().into_iter().find(|c| c != &view) else {
-            tracing::warn!("settings panel: no library beside it");
+            tracing::warn!("settings sheet: no library under it");
             return;
         };
         let overlay = gtk::Overlay::new();
@@ -500,15 +521,15 @@ fn overlay(panel: &Webview) {
         overlay.add(&library);
         overlay.add_overlay(&view);
         let mine = view.clone();
-        overlay.connect_get_child_position(move |ov, child| {
+        overlay.connect_get_child_position(move |_, child| {
             if child != &mine {
                 return None;
             }
-            let w = PX.load(Ordering::SeqCst).max(1);
-            let h = (ov.allocated_height() - TOP as i32 - BAR as i32).max(100);
+            let s = *lock(&AT);
+            let (w, h) = ((s.w as i32).max(1), (s.h as i32).max(1));
             // closed, it waits out of the window
-            let x = if is_open() { 0 } else { -w - 100 };
-            Some(gtk::gdk::Rectangle::new(x, TOP as i32, w, h))
+            let x = if is_open() { s.x as i32 } else { -w - 100 };
+            Some(gtk::gdk::Rectangle::new(x, s.y as i32, w, h))
         });
         parent.pack_start(&overlay, true, true, 0);
         view.show();
@@ -525,18 +546,30 @@ mod tests {
     }
 
     #[test]
-    fn the_panel_takes_two_widths_and_none_under_1600() {
-        assert_eq!(width_for(2556.0), Some(980.0));
-        assert_eq!(width_for(2200.0), Some(980.0));
-        assert_eq!(width_for(2199.0), Some(760.0));
-        assert_eq!(width_for(1920.0), Some(760.0));
-        assert_eq!(width_for(1600.0), Some(760.0));
-        assert_eq!(width_for(1599.0), None);
-        assert_eq!(width_for(1280.0), None);
+    fn the_sheet_sits_in_the_middle_and_takes_a_small_window_whole() {
+        let s = sheet_for(1920.0, 1080.0);
+        assert_eq!((s.w, s.h, s.zoom, s.full), (1176.0, 945.0, 1.05, false));
+        assert_eq!((s.x, s.y), (372.0, 68.0));
+        let s = sheet_for(2556.0, 1400.0);
+        assert_eq!((s.w, s.h, s.zoom), (1344.0, 1080.0, 1.2));
+        assert_eq!((s.x, s.y), (606.0, 160.0));
+        let s = sheet_for(1280.0, 820.0);
+        assert_eq!((s.w, s.h, s.zoom), (1120.0, 748.0, 1.0));
+        assert_eq!((s.x, s.y), (80.0, 36.0));
+        let s = sheet_for(1100.0, 700.0);
+        assert_eq!((s.w, s.h, s.x, s.y), (1004.0, 628.0, 48.0, 36.0));
+        for (w, h) in [(720.0, 480.0), (999.0, 900.0), (1400.0, 559.0)] {
+            let s = sheet_for(w, h);
+            assert!(
+                s.full && s.x == 0.0 && s.y == 0.0 && s.w == w && s.h == h,
+                "{w}x{h}"
+            );
+        }
+        assert!(!sheet_for(1000.0, 560.0).full);
     }
 
     #[test]
-    fn settings_pages_and_the_way_in_to_them_go_to_the_panel() {
+    fn settings_pages_and_the_way_in_to_them_go_to_the_sheet() {
         for s in [
             "http://nas:8746/settings",
             "http://nas:8746/settings/storage",
@@ -561,7 +594,7 @@ mod tests {
     }
 
     #[test]
-    fn settings_as_the_full_page_moves_into_the_panel_beside_the_page_it_was_opened_from() {
+    fn settings_as_the_full_page_moves_into_the_sheet_over_the_page_it_was_opened_from() {
         for (page, to) in [
             (
                 "tauri://localhost/index.html#capture",
@@ -594,18 +627,18 @@ mod tests {
 
         let base = "http://nas:8746";
         let clip = url("http://nas:8746/clips/01H?t=3");
-        assert_eq!(beside(Some(&clip), base), Beside::Page(clip.clone()));
-        assert_eq!(beside(None, base), Beside::Home);
+        assert_eq!(under(Some(&clip), base), Under::Page(clip.clone()));
+        assert_eq!(under(None, base), Under::Home);
         // a page of the server the app was paired with before
-        assert_eq!(beside(Some(&url("http://old:8746/")), base), Beside::Home);
+        assert_eq!(under(Some(&url("http://old:8746/")), base), Under::Home);
         let offline = url("tauri://localhost/offline.html");
-        assert_eq!(beside(Some(&offline), base), Beside::Stays);
-        assert_eq!(beside(Some(&clip), ""), Beside::Stays);
-        assert_eq!(beside(None, ""), Beside::Stays);
+        assert_eq!(under(Some(&offline), base), Under::Stays);
+        assert_eq!(under(Some(&clip), ""), Under::Stays);
+        assert_eq!(under(None, ""), Under::Stays);
     }
 
     #[test]
-    fn the_page_settings_goes_beside_is_neither_settings_nor_a_way_in() {
+    fn the_page_under_the_sheet_is_neither_settings_nor_a_way_in() {
         for s in [
             "http://nas:8746/",
             "http://nas:8746/clips/01H?t=3",
@@ -626,7 +659,7 @@ mod tests {
     }
 
     #[test]
-    fn the_panel_keeps_settings_and_sends_the_rest_beside_it() {
+    fn the_sheet_keeps_settings_and_sends_the_rest_to_the_library() {
         for s in [
             "tauri://localhost/index.html#clips",
             "http://tauri.localhost/index.html#first",
