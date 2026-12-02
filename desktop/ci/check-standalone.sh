@@ -626,8 +626,10 @@ start
 waitlog "standalone: reel on this PC waits for its library" 30 "reel on this PC did not wait for its library"
 waitlog 'window shows view="library"' 30 "a start with the window showed no window"
 waitlog "the library is asked for: it waits for reel on this PC" 10 "the start did not ask for the library"
+waitlog "library loaded at=localhost/offline.html" 20 "the start did not wait on the library's own page"
 sleep 3
 [ "$(logged "the server's page reached the app")" -eq 0 ] || fail "the library opened while reel on this PC was not up"
+[ "$(logged "app page section=")" -eq 0 ] || fail "the start showed Settings as the window's page, not the library's"
 shot "12-start-waits"
 mv "$W/drive-away" "$W/drive"
 waitlog "standalone: reel serves on the loopback" 60 "reel on this PC did not start once its library was back"
@@ -635,34 +637,35 @@ waitlog "the server's page reached the app" 30 "the window stayed on the app's p
 sleep 1
 shot "13-start-library"
 stop
-ok "a start with the window while reel on this PC is not up: the library once it answers, no click (shots)"
+ok "a start with the window while reel on this PC is not up: the library's own page, then the library once it answers, no click (shots)"
 mv "$W/drive" "$W/drive-away"
 b=$(logged 'window shows view="library"')
+w=$(logged "library loaded at=localhost/offline.html")
 r=$(logged "the server's page reached the app")
 up=$(logged "standalone: reel serves on the loopback")
-st=$(logged "app page section=status chosen=false")
+opens=$(logged "settings sheet opens")
+closes=$(logged "settings sheet closes")
 start
 waitmore 'window shows view="library"' 30 "the second start with the window showed no window" "$b"
-waitmore "app page section=status chosen=false" 20 "the app's page did not open on Status" "$st"
+waitmore "library loaded at=localhost/offline.html" 20 "the second start did not wait on the library's own page" "$w"
 sleep 2
 WIN=$(window)
 [ -n "$WIN" ] || fail "no window"
 xdotool windowmove "$WIN" 0 0 windowsize "$WIN" 1280 820 2>/dev/null || true
 sleep 1
-# Essentials, the first entry of the nav beside Status
-# shellcheck disable=SC2086
-xdotool mousemove ${REEL_ESSENTIALS:-200 133} click 1
+"$APP" --section=first > /dev/null 2>&1 || true
+waitmore "settings sheet opens" 20 "Settings did not open as the sheet over the page the library waits on" "$opens"
+waitlog "app page section=first" 10 "the sheet did not open on Essentials"
 sleep 1
 shot "14-start-settings"
-waitlog "app page section=first chosen=true" 10 "Essentials was not opened by the click in the nav (shot 14)"
 mv "$W/drive-away" "$W/drive"
 waitmore "standalone: reel serves on the loopback" 60 "reel on this PC did not start once its library was back" "$up"
-waitlog "the library is ready; the window stays on the app's page it is on view=\"settings\"" 10 "reel on this PC coming up did not say the window stays"
-sleep 3
-[ "$(logged "the server's page reached the app")" -eq "$r" ] || fail "reel on this PC coming up took the window away from Settings, opened by hand"
+waitmore "the server's page reached the app" 30 "the library did not come under the sheet once reel on this PC answered" "$r"
+sleep 2
+[ "$(logged "settings sheet closes")" -eq "$closes" ] || fail "reel on this PC coming up closed Settings, opened by hand"
 shot "15-start-settings-kept"
 stop
-ok "Settings opened by hand while reel on this PC is not up: the window stays there when it answers (shot)"
+ok "Settings opened while reel on this PC is not up: the sheet over the library's own page, kept open when it answers, the library under it (shots)"
 
 # A server's pages in the window: a part that throws, then a page whose script is missing.
 D="$W/pages"
