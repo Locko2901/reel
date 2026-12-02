@@ -307,20 +307,14 @@ pub fn build(app: &AppHandle, server_url: &str) -> tauri::Result<Window> {
         .visible(false)
         .build()?;
     allow_origin(app, server_url);
-    // standalone's local reel may still be starting: Status says so, the library follows
     let standalone = app
         .try_state::<Runtime>()
         .is_some_and(|rt| rt.is_standalone());
-    let first = if server_url.is_empty() {
-        local_url(&format!(
-            "{SETTINGS_PAGE}#{}",
-            if standalone { "status" } else { "server" }
-        ))
-    } else {
+    let first = first_page(server_url, standalone).unwrap_or_else(|| {
         app.try_state::<Runtime>()
             .and_then(|rt| rt.library_page("/").parse().ok())
             .unwrap_or_else(|| library_url(server_url, "/"))
-    };
+    });
     let make = || library(app, first.clone());
     #[cfg(windows)]
     let made = audio::add(app, &window, make);
@@ -342,6 +336,20 @@ pub fn build(app: &AppHandle, server_url: &str) -> tauri::Result<Window> {
         rt.go_library("/");
     }
     Ok(window)
+}
+
+/// The window's first page when it is not the library itself: while reel on this PC starts, the
+/// page the library waits on (Settings is the sheet over the library, never the window's page);
+/// with no server at all, Settings at Connection.
+fn first_page(server_url: &str, standalone: bool) -> Option<Url> {
+    if !server_url.is_empty() {
+        return None;
+    }
+    Some(if standalone {
+        local_url(OFFLINE_PAGE)
+    } else {
+        local_url(&format!("{SETTINGS_PAGE}#server"))
+    })
 }
 
 fn library(app: &AppHandle, first: Url) -> WebviewBuilder<tauri::Wry> {
@@ -1041,6 +1049,22 @@ mod tests {
         assert!(!shows_app_page(Some(&url(
             "https://clips.example.com/clips/A1"
         ))));
+    }
+
+    #[test]
+    fn a_start_opens_on_the_library_or_the_page_it_waits_on_never_on_settings() {
+        let at = |base: &str, standalone| first_page(base, standalone).and_then(|u| page_of(&u));
+        // reel on this PC still starting
+        assert_eq!(at("", true), Some(View::Offline));
+        // a server, or reel on this PC up: its library
+        assert_eq!(at("https://clips.example.com", false), None);
+        assert_eq!(at("http://127.0.0.1:49152", true), None);
+        // no server and not standalone: there is no library, the window is Settings
+        assert_eq!(at("", false), Some(View::Settings));
+        assert_eq!(
+            first_page("", false).and_then(|u| u.fragment().map(str::to_string)),
+            Some("server".to_string())
+        );
     }
 
     #[test]
