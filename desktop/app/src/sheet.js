@@ -25,35 +25,6 @@ html.in-sheet.sheet-opens body { animation: reel-sheet-up 160ms cubic-bezier(0.2
 
 const call = (cmd, args) => window.__TAURI__?.core?.invoke(cmd, args).catch(() => {});
 
-// On Windows (HOLD): WebView2 draws the first moments of a page from another site, the app's after
-// the server's or the server's after the app's, at 100 % before the sheet's zoom reaches it, so its
-// content shrank for a moment. A page of the sheet paints nothing until its zoom is in: its pixel
-// ratio is the one the app says it has with the zoom (sheet.rs, as the page starts), or it changed
-// from the one the page started with; half a second at the most. As with the app's pages waiting
-// for their script (data-wait), a page that paints nothing, not even its canvas, leaves the page
-// before it on screen.
-let hold = null;
-let first = 0;
-const letGo = () => {
-  hold?.remove();
-  hold = null;
-  removeEventListener('resize', zoomed);
-};
-const zoomed = () => {
-  if (!hold) return;
-  const want = window.__reelSheetRatio, now = devicePixelRatio;
-  if ((want && Math.abs(now - want) < 0.01) || Math.abs(now - first) > 0.01) letGo();
-};
-if (SHEET && HOLD) {
-  hold = document.createElement('style');
-  hold.textContent = 'html { color-scheme: normal !important; visibility: hidden !important; } html body { background: none !important; }';
-  first = devicePixelRatio;
-  window.__reelSheetZoomed = zoomed;
-  // a change of zoom resizes the page
-  addEventListener('resize', zoomed);
-  setTimeout(letGo, 500);
-}
-
 // The library's page under the open sheet: the dim over all of it (header and bar too), the
 // sheet's edge and shadow where the sheet is; a click on the dim closes Settings. `at` is where
 // the sheet is, in the window's pixels, or 0 while it is closed.
@@ -89,10 +60,6 @@ const start = () => {
   style.dataset.sheet = '';
   style.textContent = CSS;
   (document.head || d).append(style);
-  if (hold) {
-    (document.head || d).append(hold);
-    zoomed();
-  }
   let at = 0;
   try { at = JSON.parse(sessionStorage.getItem('reel-sheet') || '0'); } catch {}
   under(at);
