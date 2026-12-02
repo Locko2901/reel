@@ -514,9 +514,9 @@ pub fn script(sheet: bool) -> String {
 #[cfg(windows)]
 fn tell_ratio(s: &Webview) {
     let zoom = lock(&AT).zoom;
-    let window = s.window().scale_factor().unwrap_or(1.0);
-    let sheet = s.clone();
-    let _ = s.with_webview(move |pv| {
+    // Tauri runs this closure at once on the main thread with the webview's lock held: a call on
+    // the webview inside it waits on that lock forever and the window hangs, so it only reads
+    let _ = s.with_webview(|pv| {
         use webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2Controller3;
         use windows::core::Interface;
         let mut scale = 0.0;
@@ -525,14 +525,20 @@ fn tell_ratio(s: &Webview) {
                 .cast::<ICoreWebView2Controller3>()
                 .and_then(|c| c.RasterizationScale(&mut scale))
         };
-        let scale = if read.is_ok() && scale > 0.0 {
-            scale
-        } else {
-            window
-        };
-        let _ = sheet.eval(ratio_words(scale, zoom));
+        if read.is_ok() && scale > 0.0 {
+            SCALE.store(scale.to_bits(), Ordering::SeqCst);
+        }
     });
+    let scale = match f64::from_bits(SCALE.load(Ordering::SeqCst)) {
+        read if read > 0.0 => read,
+        _ => s.window().scale_factor().unwrap_or(1.0),
+    };
+    let _ = s.eval(ratio_words(scale, zoom));
 }
+
+/// WebView2's scale as the sheet last read it, as f64 bits; 0 before the first read.
+#[cfg(windows)]
+static SCALE: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
 #[cfg(any(windows, test))]
 fn ratio_words(scale: f64, zoom: f64) -> String {
