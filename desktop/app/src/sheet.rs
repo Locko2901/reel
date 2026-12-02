@@ -475,7 +475,11 @@ fn make(app: &AppHandle) -> tauri::Result<Webview> {
         });
         false
     })
-    .on_page_load(|_, payload| {
+    .on_page_load(|webview, payload| {
+        #[cfg(windows)]
+        tell_ratio(&webview);
+        #[cfg(not(windows))]
+        let _ = webview;
         if let PageLoadEvent::Finished = payload.event() {
             tracing::info!(at = %shell::where_to(payload.url()), "settings sheet loaded");
         }
@@ -492,11 +496,49 @@ fn make(app: &AppHandle) -> tauri::Result<Webview> {
     Ok(s)
 }
 
-/// The script the app runs on every page of both webviews for the sheet.
+/// The script the app runs on every page of both webviews for the sheet. On Windows a page of
+/// the sheet is held unseen until the sheet's zoom is on it (HOLD, `tell_ratio`).
 pub fn script(sheet: bool) -> String {
     format!(
-        "(() => {{ const SHEET = {sheet};\n{}\n}})();",
+        "(() => {{ const SHEET = {sheet}; const HOLD = {};\n{}\n}})();",
+        sheet && cfg!(windows),
         include_str!("sheet.js")
+    )
+}
+
+/// A page the sheet starts showing, and again once it is loaded, is told the pixel ratio it has
+/// with the sheet's zoom on it: WebView2 draws the first moments of a page from another site at
+/// 100 % and puts the zoom back after, so sheet.js keeps the page unseen until its ratio is this.
+/// The ratio is WebView2's own scale (the monitor's, and the text size Windows is set to) times
+/// the zoom.
+#[cfg(windows)]
+fn tell_ratio(s: &Webview) {
+    let zoom = lock(&AT).zoom;
+    let window = s.window().scale_factor().unwrap_or(1.0);
+    let sheet = s.clone();
+    let _ = s.with_webview(move |pv| {
+        use webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2Controller3;
+        use windows::core::Interface;
+        let mut scale = 0.0;
+        let read = unsafe {
+            pv.controller()
+                .cast::<ICoreWebView2Controller3>()
+                .and_then(|c| c.RasterizationScale(&mut scale))
+        };
+        let scale = if read.is_ok() && scale > 0.0 {
+            scale
+        } else {
+            window
+        };
+        let _ = sheet.eval(ratio_words(scale, zoom));
+    });
+}
+
+#[cfg(any(windows, test))]
+fn ratio_words(scale: f64, zoom: f64) -> String {
+    let ratio = (scale * zoom * 1000.0).round() / 1000.0;
+    format!(
+        "window.__reelSheetRatio = {ratio}; window.__reelSheetZoomed && window.__reelSheetZoomed()"
     )
 }
 
@@ -566,6 +608,24 @@ mod tests {
             );
         }
         assert!(!sheet_for(1000.0, 560.0).full);
+    }
+
+    #[test]
+    fn on_windows_a_page_of_the_sheet_waits_unseen_for_the_sheets_zoom() {
+        // the library's pages and, off Windows, the sheet's keep the zoom across sites
+        assert!(script(false).contains("const SHEET = false; const HOLD = false;"));
+        let hold = format!("const HOLD = {};", cfg!(windows));
+        assert!(script(true).contains(&format!("const SHEET = true; {hold}")));
+        // a page of another site starts at 100 %: it shows once its ratio is the zoom's
+        let words = ratio_words(1.5, sheet_for(2560.0, 1400.0).zoom);
+        assert_eq!(
+            words,
+            "window.__reelSheetRatio = 1.8; window.__reelSheetZoomed && window.__reelSheetZoomed()"
+        );
+        assert!(ratio_words(2.0, sheet_for(1920.0, 1080.0).zoom)
+            .starts_with("window.__reelSheetRatio = 2.1;"));
+        assert!(ratio_words(1.0, sheet_for(1280.0, 820.0).zoom)
+            .starts_with("window.__reelSheetRatio = 1;"));
     }
 
     #[test]
