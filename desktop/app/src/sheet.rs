@@ -363,7 +363,7 @@ pub fn layout(window: &tauri::Window, w: f64, h: f64) {
                 put(&s, true);
             }
         }
-        let _ = s.set_zoom(sheet.zoom);
+        zoom_pages(&s, sheet.zoom);
     }
     if let Some(l) = app.get_webview(shell::LIBRARY) {
         let _ = l.eval(format!(
@@ -475,17 +475,17 @@ fn make(app: &AppHandle) -> tauri::Result<Webview> {
         });
         false
     })
-    .on_page_load(|webview, payload| {
-        #[cfg(windows)]
-        tell_ratio(&webview);
-        #[cfg(not(windows))]
-        let _ = webview;
+    .on_page_load(|_, payload| {
         if let PageLoadEvent::Finished = payload.event() {
             tracing::info!(at = %shell::where_to(payload.url()), "settings sheet loaded");
         }
     })
     .on_download(|_, _| true);
     let s = shell::add_beside(app, &window, builder)?;
+    #[cfg(windows)]
+    scale::keep(app, &s);
+    let zoom = lock(&AT).zoom;
+    zoom_pages(&s, zoom);
     #[cfg(windows)]
     crate::downloads::attach(&s);
     #[cfg(target_os = "linux")]
@@ -496,56 +496,86 @@ fn make(app: &AppHandle) -> tauri::Result<Webview> {
     Ok(s)
 }
 
-/// The script the app runs on every page of both webviews for the sheet. On Windows a page of
-/// the sheet is held unseen until the sheet's zoom is on it (HOLD, `tell_ratio`).
+/// The script the app runs on every page of both webviews for the sheet.
 pub fn script(sheet: bool) -> String {
     format!(
-        "(() => {{ const SHEET = {sheet}; const HOLD = {};\n{}\n}})();",
-        sheet && cfg!(windows),
+        "(() => {{ const SHEET = {sheet};\n{}\n}})();",
         include_str!("sheet.js")
     )
 }
 
-/// A page the sheet starts showing, and again once it is loaded, is told the pixel ratio it has
-/// with the sheet's zoom on it: WebView2 draws the first moments of a page from another site at
-/// 100 % and puts the zoom back after, so sheet.js keeps the page unseen until its ratio is this.
-/// The ratio is WebView2's own scale (the monitor's, and the text size Windows is set to) times
-/// the zoom.
-#[cfg(windows)]
-fn tell_ratio(s: &Webview) {
-    let zoom = lock(&AT).zoom;
-    // Tauri runs this closure at once on the main thread with the webview's lock held: a call on
-    // the webview inside it waits on that lock forever and the window hangs, so it only reads
-    let _ = s.with_webview(|pv| {
-        use webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2Controller3;
-        use windows::core::Interface;
-        let mut scale = 0.0;
-        let read = unsafe {
-            pv.controller()
-                .cast::<ICoreWebView2Controller3>()
-                .and_then(|c| c.RasterizationScale(&mut scale))
-        };
-        if read.is_ok() && scale > 0.0 {
-            SCALE.store(scale.to_bits(), Ordering::SeqCst);
-        }
-    });
-    let scale = match f64::from_bits(SCALE.load(Ordering::SeqCst)) {
-        read if read > 0.0 => read,
-        _ => s.window().scale_factor().unwrap_or(1.0),
-    };
-    let _ = s.eval(ratio_words(scale, zoom));
+/// The sheet's pages a step bigger on a wide window.
+fn zoom_pages(s: &Webview, zoom: f64) {
+    #[cfg(windows)]
+    let _ = s.with_webview(move |_| scale::apply(zoom));
+    #[cfg(not(windows))]
+    let _ = s.set_zoom(zoom);
 }
 
-/// WebView2's scale as the sheet last read it, as f64 bits; 0 before the first read.
+/// On Windows the sheet's pages are drawn bigger by the webview's scale, not by WebView2's zoom:
+/// WebView2 keeps a zoom per page, takes the page the sheet leaves back to 100 % as the next one
+/// starts, and gives the next one the zoom only after it has drawn. The scale is WebView2's own
+/// for the window, as the library's webview has it (the monitor's and the text size Windows is
+/// set to), times the zoom; WebView2 is told not to put the sheet's back to its own.
 #[cfg(windows)]
-static SCALE: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+mod scale {
+    use super::{lock, AT};
+    use std::cell::RefCell;
+    use tauri::{AppHandle, Manager, Webview};
+    use webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2Controller3;
+    use webview2_com::RasterizationScaleChangedEventHandler;
+    use windows::core::Interface;
 
-#[cfg(any(windows, test))]
-fn ratio_words(scale: f64, zoom: f64) -> String {
-    let ratio = (scale * zoom * 1000.0).round() / 1000.0;
-    format!(
-        "window.__reelSheetRatio = {ratio}; window.__reelSheetZoomed && window.__reelSheetZoomed()"
-    )
+    thread_local! {
+        // the main thread's, where Tauri runs every with_webview closure
+        static SHEET: RefCell<Option<ICoreWebView2Controller3>> = const { RefCell::new(None) };
+        static LIBRARY: RefCell<Option<ICoreWebView2Controller3>> = const { RefCell::new(None) };
+    }
+
+    /// Keeps both webviews for `apply`, and the sheet's scale in step with the library's when
+    /// WebView2 changes it: another monitor, another text size.
+    pub fn keep(app: &AppHandle, sheet: &Webview) {
+        // Tauri runs these closures at once on the main thread with the webview's lock held: a
+        // call on a webview inside one waits on that lock forever and the window hangs, so they
+        // only talk to WebView2
+        let _ = sheet.with_webview(|pv| {
+            let c = pv.controller().cast::<ICoreWebView2Controller3>().ok();
+            if let Some(c) = &c {
+                let _ = unsafe { c.SetShouldDetectMonitorScaleChanges(false) };
+            }
+            SHEET.with(|s| *s.borrow_mut() = c);
+        });
+        let Some(library) = app.get_webview(crate::shell::LIBRARY) else {
+            return;
+        };
+        let _ = library.with_webview(|pv| {
+            let Ok(c) = pv.controller().cast::<ICoreWebView2Controller3>() else {
+                return;
+            };
+            let changed = RasterizationScaleChangedEventHandler::create(Box::new(|_, _| {
+                let zoom = lock(&AT).zoom;
+                apply(zoom);
+                Ok(())
+            }));
+            let _ = unsafe { c.add_RasterizationScaleChanged(&changed, &mut 0) };
+            LIBRARY.with(|l| *l.borrow_mut() = Some(c));
+        });
+    }
+
+    /// The sheet drawn at the library's scale times `zoom`, on the main thread.
+    pub fn apply(zoom: f64) {
+        let mut own = 0.0;
+        LIBRARY.with(|l| {
+            if let Some(l) = l.borrow().as_ref() {
+                let _ = unsafe { l.RasterizationScale(&mut own) };
+            }
+        });
+        SHEET.with(|s| {
+            if let Some(s) = s.borrow().as_ref().filter(|_| own > 0.0) {
+                let _ = unsafe { s.SetRasterizationScale(own * zoom) };
+            }
+        });
+    }
 }
 
 /// WebKitGTK's child webviews share one GtkBox, which stacks them and ignores their bounds: the
@@ -614,24 +644,6 @@ mod tests {
             );
         }
         assert!(!sheet_for(1000.0, 560.0).full);
-    }
-
-    #[test]
-    fn on_windows_a_page_of_the_sheet_waits_unseen_for_the_sheets_zoom() {
-        // the library's pages and, off Windows, the sheet's keep the zoom across sites
-        assert!(script(false).contains("const SHEET = false; const HOLD = false;"));
-        let hold = format!("const HOLD = {};", cfg!(windows));
-        assert!(script(true).contains(&format!("const SHEET = true; {hold}")));
-        // a page of another site starts at 100 %: it shows once its ratio is the zoom's
-        let words = ratio_words(1.5, sheet_for(2560.0, 1400.0).zoom);
-        assert_eq!(
-            words,
-            "window.__reelSheetRatio = 1.8; window.__reelSheetZoomed && window.__reelSheetZoomed()"
-        );
-        assert!(ratio_words(2.0, sheet_for(1920.0, 1080.0).zoom)
-            .starts_with("window.__reelSheetRatio = 2.1;"));
-        assert!(ratio_words(1.0, sheet_for(1280.0, 820.0).zoom)
-            .starts_with("window.__reelSheetRatio = 1;"));
     }
 
     #[test]
