@@ -1,12 +1,12 @@
 //! The running check: every 3 s the programs of Games and apps that run, kept for the grace period
-//! after they close; the replay buffer kept or stopped by the rules for games, a session
-//! recording started and stopped with a game, the game the bar and the tray name, and the
-//! countdown to what a grace period ends.
+//! after they close, and the one in full screen, kept for it after it leaves full screen; the
+//! replay buffer kept or stopped by the rules for games, a session recording started and stopped
+//! with a game, the game the bar and the tray name, and the countdown to what a grace period ends.
 use crate::notify;
 use crate::runtime::{Inner, Runtime};
 use crate::session::Ask;
 use reel_desktop_core::cues::Cue;
-use reel_desktop_core::programs::{self, Class, Every, Running, Turn};
+use reel_desktop_core::programs::{self, Buffer, Class, Every, Looked, Running, Runs, Turn};
 use reel_desktop_core::session::By;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
@@ -96,9 +96,9 @@ pub fn clock(left: Duration) -> String {
     format!("{}:{:02}", s / 60, s % 60)
 }
 
-/// What a grace period ends, in words: `name` the program that closed, `left` the time until
-/// its end, `at` that end's time of day, `closes` when reel's OBS closes then too. The bar's
-/// words wait for the state (`grace_bar`).
+/// What a grace period ends, in words: `name` the program that closed or left full screen,
+/// `left` the time until its end, `at` that end's time of day, `closes` when reel's OBS closes
+/// then too. The bar's words wait for the state (`grace_bar`).
 pub fn grace_words(
     e: &programs::Ending,
     name: &str,
@@ -108,6 +108,14 @@ pub fn grace_words(
 ) -> Grace {
     let n = short(name);
     let (sentence, line) = match (e.recording, e.buffer) {
+        (false, Some(Turn::Stops)) if e.left_fullscreen && closes => (
+            format!("{n} left full screen: the replay buffer stops and OBS closes in {{left}}; if it goes full screen again or a game starts, both go on."),
+            format!("{n} left full screen: the buffer stops and OBS closes at {at}"),
+        ),
+        (false, Some(Turn::Stops)) if e.left_fullscreen => (
+            format!("{n} left full screen: the replay buffer stops in {{left}}; if it goes full screen again or a game starts, it goes on."),
+            format!("{n} left full screen: the replay buffer stops at {at}"),
+        ),
         (true, Some(Turn::Stops)) if closes => (
             format!("{n} closed: the session recording and the replay buffer stop and OBS closes in {{left}}; if {n} starts again before then, all go on."),
             format!("{n} closed: the recording, the buffer and OBS stop at {at}"),
@@ -168,6 +176,23 @@ pub struct Newcomer {
     pub name: String,
 }
 
+/// The listed program in front in full screen while it runs, for `Inner::fulls`: kept for the
+/// grace period after it leaves full screen or closes, as a program that closes is.
+pub(crate) fn look_fullscreen(
+    fulls: &mut Runs,
+    front: Option<&(String, bool)>,
+    running: &[String],
+    now: Instant,
+    grace: Duration,
+) -> Looked {
+    let full: Vec<String> = front
+        .filter(|(id, full)| *full && running.contains(id))
+        .map(|(id, _)| id.clone())
+        .into_iter()
+        .collect();
+    fulls.look(&full, now, grace)
+}
+
 /// What a look decided, done once the lock is let go.
 #[derive(Default)]
 struct Acts {
@@ -198,18 +223,7 @@ impl Inner {
     }
 
     fn running(&self) -> Vec<Running<'_>> {
-        let mut ids: Vec<&String> = self.runs.ids().collect();
-        ids.sort();
-        ids.into_iter()
-            .filter_map(|id| self.programs.get(id))
-            .map(|entry| Running {
-                entry,
-                fullscreen: self
-                    .front_entry
-                    .as_ref()
-                    .is_some_and(|(id, full)| *full && *id == entry.id),
-            })
-            .collect()
+        programs::running(&self.programs, &self.runs, &self.fulls)
     }
 
     /// The rules for games on the replay buffer, from what runs now.
@@ -266,6 +280,7 @@ impl Inner {
         });
         let grace = Duration::from_secs(u64::from(self.settings.session.grace_seconds));
         let looked = self.runs.look(&ids, now, grace);
+        let fulled = look_fullscreen(&mut self.fulls, self.front_entry.as_ref(), &ids, now, grace);
         let first = !std::mem::replace(&mut self.runs_looked, true);
         let every = Every::of(&self.settings);
         let name = |g: &Inner, id: &str| {
@@ -312,6 +327,44 @@ impl Inner {
         for id in &looked.back {
             tracing::info!(
                 "game: {} runs again within the grace period",
+                name(self, id)
+            );
+        }
+        // full screen counts only for a program not sorted yet, while the buffer waits for a game
+        let counts = |g: &Inner, id: &String| {
+            g.programs
+                .get(id)
+                .is_some_and(|e| e.resolve(&every).buffer == Buffer::InFullscreen)
+        };
+        let full_counts = [
+            &fulled.started,
+            &fulled.closing,
+            &fulled.back,
+            &fulled.closed,
+        ]
+        .into_iter()
+        .flatten()
+        .any(|id| counts(self, id));
+        for id in fulled.started.iter().filter(|id| counts(self, id)) {
+            tracing::info!(
+                "game: {} has the whole screen, not sorted yet: it counts as a game",
+                name(self, id)
+            );
+        }
+        for id in fulled
+            .closing
+            .iter()
+            .filter(|id| ids.contains(id) && counts(self, id))
+        {
+            tracing::info!(
+                "game: {} left full screen; it counts as a game for {} s more unless it has the whole screen again",
+                name(self, id),
+                grace.as_secs()
+            );
+        }
+        for id in fulled.back.iter().filter(|id| counts(self, id)) {
+            tracing::info!(
+                "game: {} has the whole screen again within the grace period",
                 name(self, id)
             );
         }
@@ -373,11 +426,7 @@ impl Inner {
                 .find(|e| e.resolve(&every).record)
                 .map(|e| e.name.clone());
         }
-        if !looked.started.is_empty()
-            || !looked.closed.is_empty()
-            || !looked.back.is_empty()
-            || !looked.closing.is_empty()
-        {
+        if looked != Looked::default() || full_counts {
             acts.status = true;
         }
         acts
@@ -470,7 +519,15 @@ impl Inner {
             .as_ref()
             .filter(|r| r.stopping.is_none())
             .map(|_| self.stop_with.as_slice());
-        let e = programs::ending(&every, &self.runs, &running, buffer, stops_with, grace)?;
+        let e = programs::ending(
+            &every,
+            &self.runs,
+            &self.fulls,
+            &running,
+            buffer,
+            stops_with,
+            grace,
+        )?;
         let left = e.at.saturating_duration_since(Instant::now());
         if left.is_zero() {
             return None;
@@ -575,7 +632,11 @@ impl Runtime {
                 let end = {
                     let g = rt.lock();
                     let grace = Duration::from_secs(u64::from(g.settings.session.grace_seconds));
-                    g.runs.next_end(grace)
+                    g.runs
+                        .next_end(grace)
+                        .into_iter()
+                        .chain(g.fulls.next_end(grace))
+                        .min()
                 };
                 let wait = end.map_or(EVERY, |t| {
                     t.saturating_duration_since(Instant::now())
@@ -780,6 +841,7 @@ mod tests {
         let ending = |recording, buffer| programs::Ending {
             at: Instant::now(),
             id: "p-1".into(),
+            left_fullscreen: false,
             recording,
             buffer,
         };
@@ -847,6 +909,7 @@ mod tests {
         let ending = |recording, buffer| programs::Ending {
             at: Instant::now(),
             id: "p-1".into(),
+            left_fullscreen: false,
             recording,
             buffer,
         };
@@ -887,6 +950,238 @@ mod tests {
             grace_words(&back, "Ember Pass", left, "21:14:05", false),
             "a buffer that runs again leaves OBS as it is"
         );
+    }
+
+    #[test]
+    fn a_program_that_left_full_screen_counts_down_in_its_own_words() {
+        let left = programs::Ending {
+            at: Instant::now(),
+            id: "p-1".into(),
+            left_fullscreen: true,
+            recording: false,
+            buffer: Some(Turn::Stops),
+        };
+        let wait = Duration::from_millis(44_200);
+        let name = "Quarry Kings: Deluxe";
+        let g = grace_words(&left, name, wait, "21:14:05", true);
+        assert_eq!(
+            g.said,
+            "Quarry Kings left full screen: the replay buffer stops and OBS closes in 0:45; if it goes full screen again or a game starts, both go on."
+        );
+        assert_eq!(
+            g.line,
+            "Quarry Kings left full screen: the buffer stops and OBS closes at 21:14:05"
+        );
+        let g = grace_words(&left, name, wait, "21:14:05", false);
+        assert_eq!(
+            g.said,
+            "Quarry Kings left full screen: the replay buffer stops in 0:45; if it goes full screen again or a game starts, it goes on."
+        );
+        assert_eq!(
+            g.line,
+            "Quarry Kings left full screen: the replay buffer stops at 21:14:05"
+        );
+        assert_eq!(
+            grace_bar(&left, "idle"),
+            "buffer stops in",
+            "the same clock"
+        );
+        let closed = programs::Ending {
+            left_fullscreen: false,
+            ..left
+        };
+        assert!(grace_words(&closed, name, wait, "21:14:05", true)
+            .said
+            .starts_with("Quarry Kings closed: "));
+    }
+
+    #[test]
+    fn the_program_in_front_counts_in_full_screen_while_it_runs() {
+        let grace = Duration::from_secs(60);
+        let t0 = Instant::now();
+        let q = vec!["quarry".to_string()];
+        let mut f = Runs::default();
+        let front = |full| Some(("quarry".to_string(), full));
+        assert_eq!(
+            look_fullscreen(&mut f, front(false).as_ref(), &q, t0, grace),
+            Looked::default(),
+            "in front, not in full screen"
+        );
+        assert_eq!(
+            look_fullscreen(&mut f, front(true).as_ref(), &[], t0, grace),
+            Looked::default(),
+            "the front as last read, but it no longer runs"
+        );
+        assert_eq!(
+            look_fullscreen(&mut f, front(true).as_ref(), &q, t0, grace).started,
+            q
+        );
+        assert_eq!(
+            look_fullscreen(&mut f, None, &q, t0 + Duration::from_secs(3), grace).closing,
+            q,
+            "alt+tab to the desktop"
+        );
+        assert!(f.contains("quarry"), "within the grace period");
+    }
+
+    /// The running check's looks as `Inner::look` takes them, and what they give the replay
+    /// buffer and reel's OBS.
+    struct Looks {
+        list: programs::Programs,
+        every: Every,
+        runs: Runs,
+        fulls: Runs,
+        grace: Duration,
+        t0: Instant,
+    }
+
+    impl Looks {
+        fn new(buffer_always: bool, own: programs::Own) -> (Looks, String) {
+            let mut list = programs::Programs::default();
+            let mut e = programs::Entry::program(
+                Path::new("/games/quarry/quarry"),
+                "Quarry Kings",
+                Class::NotSorted,
+                programs::Came::Fullscreen,
+                jiff::Timestamp::UNIX_EPOCH,
+            );
+            e.own.buffer = own;
+            let id = e.id.clone();
+            list.add(e).unwrap();
+            let looks = Looks {
+                list,
+                every: Every {
+                    buffer_always,
+                    ..Every::default()
+                },
+                runs: Runs::default(),
+                fulls: Runs::default(),
+                grace: Duration::from_secs(60),
+                t0: Instant::now(),
+            };
+            (looks, id)
+        }
+
+        fn at(&self, s: u64) -> Instant {
+            self.t0 + Duration::from_secs(s)
+        }
+
+        /// A look at `s` seconds: what runs, and what is in front.
+        fn look(&mut self, s: u64, running: &[&String], front: Option<(&String, bool)>) {
+            let ids: Vec<String> = running.iter().map(|x| x.to_string()).collect();
+            let now = self.at(s);
+            self.runs.look(&ids, now, self.grace);
+            let front = front.map(|(id, full)| (id.clone(), full));
+            look_fullscreen(&mut self.fulls, front.as_ref(), &ids, now, self.grace);
+        }
+
+        /// Whether the replay buffer runs, and what needs reel's OBS.
+        fn now(&self) -> (bool, Option<crate::obsbox::Need>) {
+            let running = programs::running(&self.list, &self.runs, &self.fulls);
+            let needs = crate::obsbox::Needs {
+                always: self.every.buffer_always,
+                game: programs::obs_needed(&self.every, &running),
+                ..Default::default()
+            };
+            (
+                programs::buffer_runs(&self.every, &running),
+                crate::obsbox::need(&needs),
+            )
+        }
+
+        /// The countdown's sentence at `s` seconds, with OBS closing then.
+        fn said(&self, s: u64) -> Option<String> {
+            let running = programs::running(&self.list, &self.runs, &self.fulls);
+            let e = programs::ending(
+                &self.every,
+                &self.runs,
+                &self.fulls,
+                &running,
+                true,
+                None,
+                self.grace,
+            )?;
+            let name = self.list.get(&e.id)?.name.clone();
+            let left = e.at.saturating_duration_since(self.at(s));
+            Some(grace_words(&e, &name, left, "21:14:05", true).said)
+        }
+    }
+
+    #[test]
+    fn leaving_full_screen_and_back_within_the_grace_period_stops_nothing() {
+        use crate::obsbox::Need;
+        let (mut l, q) = Looks::new(false, programs::Own::AsClass);
+        let game = (true, Some(Need::Game));
+        l.look(0, &[&q], Some((&q, true)));
+        assert_eq!(l.now(), game, "in full screen it counts as a game");
+        assert_eq!(l.said(0), None);
+        l.look(3, &[&q], Some((&q, false)));
+        assert_eq!(
+            l.now(),
+            game,
+            "out of full screen: the buffer and OBS go on"
+        );
+        assert_eq!(
+            l.said(18).as_deref(),
+            Some("Quarry Kings left full screen: the replay buffer stops and OBS closes in 0:45; if it goes full screen again or a game starts, both go on.")
+        );
+        for s in [6, 30, 60] {
+            l.look(s, &[&q], None);
+            assert_eq!(
+                l.now(),
+                game,
+                "{s} s: alt+tab elsewhere, within the grace period"
+            );
+        }
+        l.look(62, &[&q], Some((&q, true)));
+        assert_eq!(l.now(), game, "back in full screen: nothing stopped");
+        assert_eq!(l.said(62), None, "nothing counts down");
+        l.look(200, &[&q], Some((&q, true)));
+        assert_eq!(l.now(), game, "still the same run, an hour on too");
+    }
+
+    #[test]
+    fn leaving_full_screen_for_good_stops_the_buffer_and_closes_obs_after_the_grace_period() {
+        use crate::obsbox::Need;
+        let (mut l, q) = Looks::new(false, programs::Own::AsClass);
+        l.look(0, &[&q], Some((&q, true)));
+        l.look(3, &[&q], None);
+        l.look(62, &[&q], None);
+        assert_eq!(l.now(), (true, Some(Need::Game)), "a second before its end");
+        l.look(63, &[&q], None);
+        assert_eq!(l.now(), (false, None), "the buffer stops and OBS closes");
+        assert_eq!(l.said(63), None);
+
+        // it closes while in full screen: the same grace period
+        l.look(100, &[&q], Some((&q, true)));
+        assert_eq!(l.now(), (true, Some(Need::Game)));
+        l.look(103, &[], None);
+        assert_eq!(
+            l.now(),
+            (true, Some(Need::Game)),
+            "closed, within the grace"
+        );
+        assert_eq!(
+            l.said(118).as_deref(),
+            Some("Quarry Kings closed: the replay buffer stops and OBS closes in 0:45; if a game starts before then, both go on.")
+        );
+        l.look(163, &[], None);
+        assert_eq!(l.now(), (false, None));
+    }
+
+    #[test]
+    fn always_and_an_own_off_are_as_before_in_and_out_of_full_screen() {
+        use crate::obsbox::Need;
+        let (mut always, q) = Looks::new(true, programs::Own::AsClass);
+        let (mut off, _) = Looks::new(false, programs::Own::Off);
+        for (s, front) in [(0, Some((&q, true))), (3, None), (63, None), (66, None)] {
+            always.look(s, &[&q], front);
+            assert_eq!(always.now(), (true, Some(Need::Always)), "{s} s");
+            assert_eq!(always.said(s), None);
+            off.look(s, &[&q], front);
+            assert_eq!(off.now(), (false, None), "{s} s");
+            assert_eq!(off.said(s), None);
+        }
     }
 
     #[test]
