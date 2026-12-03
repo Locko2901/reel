@@ -31,9 +31,11 @@ impl Held {
         }
     }
 
-    /// The Save hotkey's notification says it in full.
-    pub fn refusal(&self) -> String {
+    /// The Save hotkey's notification says it in full; `closed` while reel's OBS is closed as
+    /// nothing needs it.
+    pub fn refusal(&self, closed: bool) -> String {
         match self {
+            Held::NoGame if closed => "The replay buffer runs only while a game runs, as set under Settings, and no game runs now: OBS is closed until one starts.".into(),
             Held::NoGame => "The replay buffer runs only while a game runs, as set under Settings, and no game runs now.".into(),
             Held::Off(name) => format!(
                 "The replay buffer is off while {} runs, as set for it under Games and apps.",
@@ -95,10 +97,25 @@ pub fn clock(left: Duration) -> String {
 }
 
 /// What a grace period ends, in words: `name` the program that closed, `left` the time until
-/// its end, `at` that end's time of day. The bar's words wait for the state (`grace_bar`).
-pub fn grace_words(e: &programs::Ending, name: &str, left: Duration, at: &str) -> Grace {
+/// its end, `at` that end's time of day, `closes` when reel's OBS closes then too. The bar's
+/// words wait for the state (`grace_bar`).
+pub fn grace_words(
+    e: &programs::Ending,
+    name: &str,
+    left: Duration,
+    at: &str,
+    closes: bool,
+) -> Grace {
     let n = short(name);
     let (sentence, line) = match (e.recording, e.buffer) {
+        (true, Some(Turn::Stops)) if closes => (
+            format!("{n} closed: the session recording and the replay buffer stop and OBS closes in {{left}}; if {n} starts again before then, all go on."),
+            format!("{n} closed: the recording, the buffer and OBS stop at {at}"),
+        ),
+        (false, Some(Turn::Stops)) if closes => (
+            format!("{n} closed: the replay buffer stops and OBS closes in {{left}}; if a game starts before then, both go on."),
+            format!("{n} closed: the buffer stops and OBS closes at {at}"),
+        ),
         (true, Some(Turn::Stops)) => (
             format!("{n} closed: the session recording and the replay buffer stop in {{left}}; if {n} starts again before then, both go on."),
             format!("{n} closed: the recording and the buffer stop at {at}"),
@@ -211,6 +228,30 @@ impl Inner {
     /// The replay buffer is to stay off: clips paused, or the rules for games.
     pub(crate) fn buffer_off(&self) -> bool {
         self.recording_paused || self.buffer_held.is_some()
+    }
+
+    /// What may need reel's OBS now beside the programs that run, `ends` a session recording
+    /// that is to stop with them.
+    fn needs(&self, now: Instant, ends: bool) -> crate::obsbox::Needs {
+        crate::obsbox::Needs {
+            always: Every::of(&self.settings).buffer_always,
+            game: false,
+            recording: (self.session.is_some() && !ends) || self.session_asked.is_some(),
+            setup: self.obs_trying || self.encoder_trial.is_some(),
+            reading: self.obs_reading,
+            page: self.obs_page_until.is_some_and(|t| t > now),
+        }
+    }
+
+    /// What needs reel's OBS now: with the replay buffer only while a game runs, the programs
+    /// that run (those in their grace period too), a session recording, the setup's tries, Hide
+    /// OBS's read and a page that shows what it has; None closes it, unless its window is open.
+    pub(crate) fn obs_need(&self, now: Instant) -> Option<crate::obsbox::Need> {
+        let game = programs::obs_needed(&Every::of(&self.settings), &self.running());
+        crate::obsbox::need(&crate::obsbox::Needs {
+            game,
+            ..self.needs(now, false)
+        })
     }
 
     fn look(&mut self, paths: &[PathBuf], now: Instant) -> Acts {
@@ -435,6 +476,13 @@ impl Inner {
             return None;
         }
         let name = self.programs.get(&e.id)?.name.clone();
+        // reel's OBS closes with the buffer when nothing else needs it then
+        let closes = e.buffer == Some(Turn::Stops)
+            && self
+                .obs_box
+                .as_ref()
+                .is_some_and(|b| b.line().can_show && !b.line().shown)
+            && crate::obsbox::need(&self.needs(Instant::now(), e.recording)).is_none();
         let end = std::time::SystemTime::now() + left;
         let at = jiff::Timestamp::try_from(end)
             .map(|t| {
@@ -443,7 +491,7 @@ impl Inner {
                     .to_string()
             })
             .unwrap_or_default();
-        let mut g = grace_words(&e, &name, left, &at);
+        let mut g = grace_words(&e, &name, left, &at, closes);
         g.until_ms = end
             .duration_since(std::time::UNIX_EPOCH)
             .map(|d| d.as_millis() as u64)
@@ -492,6 +540,28 @@ fn class_words(c: Class) -> &'static str {
 }
 
 impl Runtime {
+    /// Tells reel's OBS whether something needs it, said in the log when that changes.
+    pub(crate) fn want_obs(&self) {
+        let (bx, need, was) = {
+            let mut g = self.lock();
+            let need = g.obs_need(Instant::now());
+            let was = std::mem::replace(&mut g.obs_need, need);
+            (g.obs_box.clone(), need, was)
+        };
+        let Some(bx) = bx else {
+            return;
+        };
+        if need != was {
+            match need {
+                Some(n) => tracing::info!("reel's OBS is needed: {}", n.words()),
+                None => {
+                    tracing::info!("nothing needs reel's OBS now: it is closed until a game starts")
+                }
+            }
+        }
+        bx.want(need.is_some());
+    }
+
     pub(crate) fn spawn_running_check(&self) {
         let rt = self.clone();
         tauri::async_runtime::spawn(async move {
@@ -519,6 +589,7 @@ impl Runtime {
     /// One look at what runs, and what the rules for games make of it.
     pub(crate) fn look_at_running(&self, paths: &[PathBuf], now: Instant) {
         let acts = self.lock().look(paths, now);
+        self.want_obs();
         if acts.buffer {
             self.apply_buffer();
         }
@@ -533,8 +604,12 @@ impl Runtime {
         }
     }
 
-    /// Starts or stops the replay buffer as clips paused and the rules for games want it.
+    /// Starts or stops the replay buffer as clips paused and the rules for games want it; a
+    /// reel's OBS that closes as nothing needs it stops it with itself.
     pub(crate) fn apply_buffer(&self) {
+        if self.lock().obs_box.as_ref().is_some_and(|b| b.closing()) {
+            return;
+        }
         let rt = self.clone();
         tauri::async_runtime::spawn(async move {
             if let Ok(Some(st)) = rt.obs_state(true).await {
@@ -596,9 +671,13 @@ impl Runtime {
     /// A save while the rules for games keep the replay buffer off saves nothing: the No clip
     /// sound, and a notification that says why and where it is set.
     pub(crate) fn buffer_is_held(&self) -> bool {
-        let (held, key) = {
+        let (held, key, closed) = {
             let g = self.lock();
-            (g.buffer_held.clone(), g.settings.hotkeys.record.clone())
+            (
+                g.buffer_held.clone(),
+                g.settings.hotkeys.record.clone(),
+                g.obs_box.as_ref().is_some_and(|b| b.line().closed()),
+            )
         };
         let Some(h) = held else {
             return false;
@@ -613,16 +692,20 @@ impl Runtime {
         notify::show_games(
             &self.app,
             "No clip saved",
-            &format!("{} {instead}", h.refusal()),
+            &format!("{} {instead}", h.refusal(closed)),
         );
         true
     }
 
     /// The window's words when its Save clip meets the same.
     pub(crate) fn held_words(&self) -> Option<String> {
-        let (held, key) = {
+        let (held, key, closed) = {
             let g = self.lock();
-            (g.buffer_held.clone(), g.settings.hotkeys.record.clone())
+            (
+                g.buffer_held.clone(),
+                g.settings.hotkeys.record.clone(),
+                g.obs_box.as_ref().is_some_and(|b| b.line().closed()),
+            )
         };
         held.map(|h| {
             let record = if key.is_empty() {
@@ -630,7 +713,7 @@ impl Runtime {
             } else {
                 format!("Record ({key})")
             };
-            let mut why = h.refusal();
+            let mut why = h.refusal(closed);
             if let Some(first) = why.get(..1) {
                 why = format!("{}{}", first.to_lowercase(), &why[1..]);
             }
@@ -703,7 +786,7 @@ mod tests {
         let left = Duration::from_millis(44_200);
         let name = "Ember Pass: The Long Road";
         let buffer = ending(false, Some(Turn::Stops));
-        let g = grace_words(&buffer, name, left, "21:14:05");
+        let g = grace_words(&buffer, name, left, "21:14:05", false);
         assert_eq!(
             g.said,
             "Ember Pass closed: the replay buffer stops in 0:45; if a game starts before then, it goes on."
@@ -716,7 +799,7 @@ mod tests {
         assert_eq!(grace_bar(&buffer, "idle"), "buffer stops in");
 
         let rec = ending(true, None);
-        let g = grace_words(&rec, name, left, "21:14:05");
+        let g = grace_words(&rec, name, left, "21:14:05", false);
         assert_eq!(
             g.said,
             "Ember Pass closed: the session recording stops in 0:45; if Ember Pass starts again before then, it goes on."
@@ -734,7 +817,7 @@ mod tests {
         );
 
         let both = ending(true, Some(Turn::Stops));
-        let g = grace_words(&both, name, left, "21:14:05");
+        let g = grace_words(&both, name, left, "21:14:05", false);
         assert_eq!(
             g.said,
             "Ember Pass closed: the session recording and the replay buffer stop in 0:45; if Ember Pass starts again before then, both go on."
@@ -746,7 +829,7 @@ mod tests {
         assert_eq!(grace_bar(&both, "recording"), "stops in", "one countdown");
 
         let back = ending(false, Some(Turn::Starts));
-        let g = grace_words(&back, "Starfall Tactics", left, "21:14:05");
+        let g = grace_words(&back, "Starfall Tactics", left, "21:14:05", false);
         assert_eq!(
             g.said,
             "Starfall Tactics closed: the replay buffer runs again in 0:45; if Starfall Tactics starts again before then, it stays off."
@@ -760,12 +843,68 @@ mod tests {
     }
 
     #[test]
+    fn a_grace_period_says_reels_obs_closes_with_the_buffer() {
+        let ending = |recording, buffer| programs::Ending {
+            at: Instant::now(),
+            id: "p-1".into(),
+            recording,
+            buffer,
+        };
+        let left = Duration::from_millis(44_200);
+        let g = grace_words(
+            &ending(false, Some(Turn::Stops)),
+            "Ember Pass",
+            left,
+            "21:14:05",
+            true,
+        );
+        assert_eq!(
+            g.said,
+            "Ember Pass closed: the replay buffer stops and OBS closes in 0:45; if a game starts before then, both go on."
+        );
+        assert_eq!(
+            g.line,
+            "Ember Pass closed: the buffer stops and OBS closes at 21:14:05"
+        );
+        let g = grace_words(
+            &ending(true, Some(Turn::Stops)),
+            "Ember Pass",
+            left,
+            "21:14:05",
+            true,
+        );
+        assert_eq!(
+            g.said,
+            "Ember Pass closed: the session recording and the replay buffer stop and OBS closes in 0:45; if Ember Pass starts again before then, all go on."
+        );
+        assert_eq!(
+            g.line,
+            "Ember Pass closed: the recording, the buffer and OBS stop at 21:14:05"
+        );
+        let back = ending(false, Some(Turn::Starts));
+        assert_eq!(
+            grace_words(&back, "Ember Pass", left, "21:14:05", true),
+            grace_words(&back, "Ember Pass", left, "21:14:05", false),
+            "a buffer that runs again leaves OBS as it is"
+        );
+    }
+
+    #[test]
     fn why_save_clip_cannot_run_and_the_refusal() {
         let off = Held::Off("Starfall Tactics: The Definitive Remastered Collection".into());
         assert_eq!(off.why(), "no replay buffer while Starfall Tactics runs");
         assert_eq!(
-            off.refusal(),
+            off.refusal(false),
             "The replay buffer is off while Starfall Tactics runs, as set for it under Games and apps."
+        );
+        assert_eq!(
+            Held::NoGame.refusal(false),
+            "The replay buffer runs only while a game runs, as set under Settings, and no game runs now."
+        );
+        assert_eq!(
+            Held::NoGame.refusal(true),
+            "The replay buffer runs only while a game runs, as set under Settings, and no game runs now: OBS is closed until one starts.",
+            "reel's OBS closed as nothing needs it"
         );
         assert_eq!(
             Held::NoGame.why(),

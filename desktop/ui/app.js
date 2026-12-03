@@ -897,7 +897,7 @@ function renderBundled() {
   $('#bundled-again').hidden = !inUse || box.state !== 'gave_up';
   const show = $('#bundled-show');
   show.hidden = !inUse || !box.can_show || lin;
-  show.disabled = !box || !['running', 'silent'].includes(box.state);
+  show.disabled = !box || !['running', 'silent', 'closed', 'closing'].includes(box.state);
   $('#bundled-hide').hidden = !inUse || !box.can_show || !box.shown || lin;
   $('#bundled-setup').hidden = !status.bundled || !settings || settings.obs.setup.done;
   renderChoicesApp();
@@ -1283,6 +1283,8 @@ async function main() {
     for (const [name, db] of ev.payload || []) meterIn($('#levels-app'), name, db);
   });
   setInterval(() => { if (current === 'status') loadLog(); }, 5000);
+  // the meters on Capture keep reel's OBS running while they show, also where it runs only with a game
+  setInterval(() => { if (current === 'capture' && !document.hidden) invoke('obs_meters', { on: true }).catch(() => {}); }, 20000);
 }
 
 main();

@@ -1,5 +1,6 @@
 //! The bundled OBS's lifetime: started hidden with the app, started again after a crash,
-//! stopped cleanly on quit. On Windows it waits while the user's own OBS runs.
+//! stopped cleanly on quit. On Windows it waits while the user's own OBS runs. While the replay
+//! buffer runs only with a game, it runs only while something needs it, closed cleanly between.
 use crate::updates::secs;
 use reel_desktop_core::bundled::{Bundled, ObsSetup, Platform};
 use reel_desktop_core::encoders::{self, Known, Sign};
@@ -14,7 +15,8 @@ use tokio::sync::mpsc;
 /// What the bundled OBS is doing, for Settings, Capture and the bar.
 #[derive(Debug, Clone, Serialize, PartialEq)]
 pub struct BoxLine {
-    /// starting, running, silent, waiting, restarting, stopped, failed, gave_up
+    /// starting, running, silent, waiting, restarting, stopped, failed, gave_up; closing and
+    /// closed while nothing needs it
     pub state: String,
     pub line: String,
     pub shown: bool,
@@ -24,6 +26,76 @@ pub struct BoxLine {
     pub without_rights: bool,
     /// The app can show and hide OBS's window: not an OBS with the rights in its own tray.
     pub can_show: bool,
+}
+
+impl BoxLine {
+    /// Closed, or closing, as nothing needs it: it starts once something does.
+    pub fn closed(&self) -> bool {
+        crate::status::closed(&self.state)
+    }
+
+    /// Running, starting, or closed as nothing needed it: OBS answers once asked, after its start
+    /// at most.
+    pub fn comes_up(&self) -> bool {
+        self.closed() || matches!(self.state.as_str(), "starting" | "running")
+    }
+}
+
+/// What needs reel's OBS, the first that does; while nothing does, it is closed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Need {
+    /// The replay buffer runs at any time: OBS runs as long as the app.
+    Always,
+    /// A program that runs would have the replay buffer run.
+    Game,
+    /// A session recording runs or is asked for.
+    Recording,
+    /// The setup tries encoders in OBS.
+    Setup,
+    /// Hide OBS reads what OBS has.
+    Reading,
+    /// A page shows what OBS has: its meters, its lists.
+    Page,
+}
+
+impl Need {
+    pub fn words(self) -> &'static str {
+        match self {
+            Need::Always => "the replay buffer runs at any time",
+            Need::Game => "a game runs",
+            Need::Recording => "a session recording",
+            Need::Setup => "the setup tries encoders in it",
+            Need::Reading => "Hide OBS reads what it has",
+            Need::Page => "a page shows its meters and lists",
+        }
+    }
+}
+
+/// What may need reel's OBS now, as the app knows it.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Needs {
+    /// The replay buffer runs at any time.
+    pub always: bool,
+    /// A program that runs would have the replay buffer run (`programs::obs_needed`).
+    pub game: bool,
+    pub recording: bool,
+    pub setup: bool,
+    pub reading: bool,
+    pub page: bool,
+}
+
+/// What needs reel's OBS: None closes it until something does.
+pub fn need(n: &Needs) -> Option<Need> {
+    [
+        (n.always, Need::Always),
+        (n.game, Need::Game),
+        (n.recording, Need::Recording),
+        (n.setup, Need::Setup),
+        (n.reading, Need::Reading),
+        (n.page, Need::Page),
+    ]
+    .into_iter()
+    .find_map(|(yes, need)| yes.then_some(need))
 }
 
 /// How the app reaches the window of the OBS it runs.
@@ -44,8 +116,9 @@ enum Cmd {
     /// A change of reel's own settings from `From`: written once OBS has exited, then OBS
     /// starts again with it; without `From`, only started again.
     Apply(Box<ObsSetup>, PathBuf, String, From),
-    /// A setup kept for the next start; what changed was set in the running OBS already.
-    Update(Box<ObsSetup>, PathBuf, String),
+    /// A setup kept for the next start; what changed was set in the running OBS already. While
+    /// none runs, the change from `From` is written at its next start, as an Apply's.
+    Update(Box<ObsSetup>, PathBuf, String, From),
     Show(bool),
     Stop(std::sync::mpsc::Sender<()>),
     /// Whether OBS's WebSocket answers the app.
@@ -86,6 +159,8 @@ pub struct ObsBox {
     /// What the app says after OBS's own line.
     note: Arc<Mutex<Option<String>>>,
     flags: Flags,
+    /// Something needs OBS now: while not, it is closed, and started once something does.
+    want: Arc<tokio::sync::watch::Sender<bool>>,
 }
 
 /// What the app sets for the supervisor's next starts.
@@ -129,6 +204,10 @@ const SILENT: Duration = Duration::from_secs(15);
 const DROPPED: Duration = Duration::from_secs(if cfg!(test) { 2 } else { 20 });
 /// How often the app looks for a crash report of the running OBS.
 const CRASH_CHECK: Duration = Duration::from_secs(3);
+/// How often an OBS nothing needs, kept for its open window, is looked at again.
+const WINDOW_CHECK: Duration = Duration::from_secs(if cfg!(test) { 1 } else { 5 });
+/// The line while nothing needs OBS.
+pub const CLOSED: &str = "closed until a game starts";
 
 /// The unit of the pause before a start again.
 const PAUSE: Duration = Duration::from_millis(if cfg!(test) { 50 } else { 1000 });
@@ -145,13 +224,13 @@ fn gave_up_words(last: &str) -> String {
 }
 
 impl ObsBox {
-    /// Starts the supervisor; `changed` runs whenever the line changes, `said` with what the
-    /// user is told of beyond it, `known` for what the app knows of the encoders now.
+    /// Starts the supervisor; `wanted` whether something needs OBS now, `changed` runs
+    /// whenever the line changes, `said` with what the user is told of beyond it, `known` for
+    /// what the app knows of the encoders now.
     pub fn start(
         (bundled, copy): (Bundled, Option<Bundled>),
-        setup: ObsSetup,
-        clips_dir: PathBuf,
-        save_key: String,
+        (setup, clips_dir, save_key): (ObsSetup, PathBuf, String),
+        wanted: bool,
         changed: impl Fn() + Send + Sync + 'static,
         said: impl Fn(Said) + Send + Sync + 'static,
         known: impl Fn() -> Known + Send + Sync + 'static,
@@ -173,11 +252,12 @@ impl ObsBox {
             ready: Arc::new(tokio::sync::watch::Sender::new(false)),
             note: Arc::new(Mutex::new(None)),
             flags: Flags::default(),
+            want: Arc::new(tokio::sync::watch::Sender::new(wanted)),
         };
         tauri::async_runtime::spawn(supervise(
             (bundled, copy),
             (setup, clips_dir, save_key),
-            rx,
+            (rx, me.want.subscribe()),
             (line, pid, me.ready.clone()),
             me.flags.clone(),
             (Arc::new(changed), Arc::new(said), Arc::new(known)),
@@ -188,6 +268,22 @@ impl ObsBox {
     /// Starts OBS once more after the app stopped starting it.
     pub fn again(&self) {
         let _ = self.tx.send(Cmd::Again);
+    }
+
+    /// Whether something needs OBS: while nothing does, nor is its window open (Show OBS), it is
+    /// closed as at Quit, and it starts again once something does. An OBS with the rights in its
+    /// own tray runs on regardless: only Task Scheduler ends it, as a crash would, without the
+    /// close that lets it stop its outputs and keep its settings.
+    pub fn want(&self, yes: bool) {
+        self.want
+            .send_if_modified(|w| std::mem::replace(w, yes) != yes);
+    }
+
+    /// Nothing needs OBS nor is its window open, and it is closed or closes, as it can be: not
+    /// an OBS with the rights in its own tray.
+    pub fn closing(&self) -> bool {
+        let l = self.line();
+        !*self.want.borrow() && l.can_show && !l.shown
     }
 
     /// Whether clips are paused, for the next start of OBS.
@@ -243,11 +339,21 @@ impl ObsBox {
         let _ = self.tx.send(Cmd::Show(shown));
     }
 
-    /// Keeps the setup for the next start, OBS running on as it is.
-    pub fn update(&self, setup: ObsSetup, clips_dir: PathBuf, save_key: String) {
-        let _ = self
-            .tx
-            .send(Cmd::Update(Box::new(setup), clips_dir, save_key));
+    /// Keeps the setup for the next start, OBS running on as it is; while none runs, the change
+    /// from `from` is written at its next start.
+    pub fn update(
+        &self,
+        setup: ObsSetup,
+        clips_dir: PathBuf,
+        save_key: String,
+        from: Option<(ObsSetup, PathBuf, String)>,
+    ) {
+        let _ = self.tx.send(Cmd::Update(
+            Box::new(setup),
+            clips_dir,
+            save_key,
+            from.map(Box::new),
+        ));
     }
 
     /// Stops OBS until the Hold is dropped: an OBS running from the copy would write over, as it
@@ -298,7 +404,10 @@ type Callbacks = (
 async fn supervise(
     (bundled, copy): (Bundled, Option<Bundled>),
     (mut setup, mut clips, mut save_key): (ObsSetup, PathBuf, String),
-    mut rx: mpsc::UnboundedReceiver<Cmd>,
+    (mut rx, mut want): (
+        mpsc::UnboundedReceiver<Cmd>,
+        tokio::sync::watch::Receiver<bool>,
+    ),
     (line, pid, ready): (
         Arc<Mutex<BoxLine>>,
         Arc<AtomicU32>,
@@ -318,6 +427,8 @@ async fn supervise(
     let mut held = false;
     let mut hold_reply: Option<std::sync::mpsc::Sender<()>> = None;
     let mut pending: From = None;
+    // Show OBS while it was not running: its window stays once it is up.
+    let mut shown_next = false;
     let here = std::env::current_exe()
         .ok()
         .and_then(|e| e.parent().map(std::path::Path::to_path_buf));
@@ -327,12 +438,16 @@ async fn supervise(
             let _ = r.send(());
         }
         if held {
-            set(
-                &line,
-                &*changed,
-                "waiting",
-                "OBS starts again once the step in Program Files is done".into(),
-            );
+            // one closed as nothing needs it stays so: the step leaves it as it is
+            match *want.borrow() || shown_next {
+                true => set(
+                    &line,
+                    &*changed,
+                    "waiting",
+                    "OBS starts again once the step in Program Files is done".into(),
+                ),
+                false => set(&line, &*changed, "closed", CLOSED.into()),
+            }
             match rx.recv().await {
                 Some(Cmd::Release) => {
                     held = false;
@@ -341,13 +456,8 @@ async fn supervise(
                 Some(Cmd::Hold(r)) => {
                     let _ = r.send(());
                 }
-                Some(Cmd::Apply(s, c, k, f)) => {
+                Some(Cmd::Apply(s, c, k, f)) | Some(Cmd::Update(s, c, k, f)) => {
                     pending = pending.or(f);
-                    setup = *s;
-                    clips = c;
-                    save_key = k;
-                }
-                Some(Cmd::Update(s, c, k)) => {
                     setup = *s;
                     clips = c;
                     save_key = k;
@@ -372,7 +482,8 @@ async fn supervise(
                     save_key = k;
                     tracing::info!("the setup changed: OBS is started again");
                 }
-                Some(Cmd::Update(s, c, k)) => {
+                Some(Cmd::Update(s, c, k, f)) => {
+                    pending = pending.or(f);
                     setup = *s;
                     clips = c;
                     save_key = k;
@@ -408,7 +519,7 @@ async fn supervise(
                 _ = tokio::time::sleep(Duration::from_secs(2)) => continue 'run,
                 cmd = rx.recv() => match cmd {
                     Some(Cmd::Apply(s, c, k, f)) => { pending = pending.or(f); setup = *s; clips = c; save_key = k; continue 'run; }
-                    Some(Cmd::Update(s, c, k)) => { setup = *s; clips = c; save_key = k; continue 'run; }
+                    Some(Cmd::Update(s, c, k, f)) => { pending = pending.or(f); setup = *s; clips = c; save_key = k; continue 'run; }
                     Some(Cmd::Show(_)) | Some(Cmd::Answered(_)) | Some(Cmd::Again) => continue 'run,
                     Some(Cmd::Stop(reply)) => { let _ = reply.send(()); break 'run; }
                     Some(Cmd::Hold(r)) => { held = true; let _ = r.send(()); continue 'run; }
@@ -445,6 +556,56 @@ async fn supervise(
             _ => &bundled,
         };
         let running = reel_running(obs, &bundled, copy.as_ref(), elevated).await;
+        // An OBS with the rights in its own tray stops only as Task Scheduler ends it, as a crash
+        // would: it runs on whatever needs it.
+        if reach != Reach::Tray && !*want.borrow_and_update() && !shown_next {
+            for p in running.ours {
+                close_unneeded(p, reach, elevated).await;
+            }
+            if let Ok(mut l) = line.lock() {
+                l.shown = false;
+            }
+            set(&line, &*changed, "closed", CLOSED.into());
+            loop {
+                tokio::select! {
+                    w = want.changed() => {
+                        if w.is_err() {
+                            break 'run;
+                        }
+                        if *want.borrow_and_update() {
+                            tracing::info!("the bundled OBS starts: something needs it");
+                            continue 'run;
+                        }
+                    }
+                    cmd = rx.recv() => match cmd {
+                        Some(Cmd::Apply(s, c, k, f)) | Some(Cmd::Update(s, c, k, f)) => {
+                            pending = pending.or(f);
+                            setup = *s;
+                            clips = c;
+                            save_key = k;
+                        }
+                        Some(Cmd::Show(v)) => {
+                            shown_next = v;
+                            if v {
+                                tracing::info!("the bundled OBS starts: its window is asked for");
+                                continue 'run;
+                            }
+                        }
+                        Some(Cmd::Answered(_)) | Some(Cmd::Again) | Some(Cmd::Release) => {}
+                        Some(Cmd::Hold(r)) => {
+                            held = true;
+                            let _ = r.send(());
+                            continue 'run;
+                        }
+                        Some(Cmd::Stop(reply)) => {
+                            let _ = reply.send(());
+                            break 'run;
+                        }
+                        None => break 'run,
+                    },
+                }
+            }
+        }
         let mut adopt = None;
         for p in running.ours {
             if elevated {
@@ -468,7 +629,7 @@ async fn supervise(
                 _ = tokio::time::sleep(Duration::from_secs(10)) => continue 'run,
                 cmd = rx.recv() => match cmd {
                     Some(Cmd::Apply(s, c, k, f)) => { pending = pending.or(f); setup = *s; clips = c; save_key = k; continue 'run; }
-                    Some(Cmd::Update(s, c, k)) => { setup = *s; clips = c; save_key = k; continue 'run; }
+                    Some(Cmd::Update(s, c, k, f)) => { pending = pending.or(f); setup = *s; clips = c; save_key = k; continue 'run; }
                     Some(Cmd::Show(_)) | Some(Cmd::Answered(_)) | Some(Cmd::Again) => continue 'run,
                     Some(Cmd::Stop(reply)) => { let _ = reply.send(()); break 'run; }
                     Some(Cmd::Hold(r)) => { held = true; let _ = r.send(()); continue 'run; }
@@ -523,13 +684,13 @@ async fn supervise(
                     Some(Cmd::Release) => { held = false; continue 'run; }
                     None => break 'run,
                     Some(Cmd::Apply(s, c, k, f)) => { pending = pending.or(f); setup = *s; clips = c; save_key = k; continue 'run; }
-                    Some(Cmd::Update(s, c, k)) => { setup = *s; clips = c; save_key = k; continue 'run; }
+                    Some(Cmd::Update(s, c, k, f)) => { pending = pending.or(f); setup = *s; clips = c; save_key = k; continue 'run; }
                     Some(Cmd::Show(_)) | Some(Cmd::Answered(_)) | Some(Cmd::Again) => continue 'run,
                 },
             }
         }
         if let Ok(mut l) = line.lock() {
-            l.shown = false;
+            l.shown = std::mem::take(&mut shown_next);
         }
         let started_pid = if let Some(p) = adopt {
             tracing::info!(
@@ -563,13 +724,15 @@ async fn supervise(
                 );
                 tokio::select! {
                     _ = tokio::time::sleep(wait) => continue 'run,
+                    // nothing needs it any more: closed instead of started again
+                    _ = want.wait_for(|w| !*w), if reach != Reach::Tray && !shown_next => continue 'run,
                     cmd = rx.recv() => match cmd {
                         Some(Cmd::Stop(reply)) => { let _ = reply.send(()); break 'run; }
                         Some(Cmd::Hold(r)) => { held = true; let _ = r.send(()); continue 'run; }
                         Some(Cmd::Release) => { held = false; continue 'run; }
                         None => break 'run,
                         Some(Cmd::Apply(s, c, k, f)) => { pending = pending.or(f); setup = *s; clips = c; save_key = k; continue 'run; }
-                        Some(Cmd::Update(s, c, k)) => { setup = *s; clips = c; save_key = k; continue 'run; }
+                        Some(Cmd::Update(s, c, k, f)) => { pending = pending.or(f); setup = *s; clips = c; save_key = k; continue 'run; }
                         Some(Cmd::Show(_)) | Some(Cmd::Answered(_)) | Some(Cmd::Again) => continue 'run,
                     },
                 }
@@ -596,13 +759,15 @@ async fn supervise(
                 );
                 tokio::select! {
                     _ = tokio::time::sleep(wait) => continue 'run,
+                    // nothing needs it any more: closed instead of started again
+                    _ = want.wait_for(|w| !*w), if reach != Reach::Tray && !shown_next => continue 'run,
                     cmd = rx.recv() => match cmd {
                         Some(Cmd::Stop(reply)) => { let _ = reply.send(()); break 'run; }
                         Some(Cmd::Hold(r)) => { held = true; let _ = r.send(()); continue 'run; }
                         Some(Cmd::Release) => { held = false; continue 'run; }
                         None => break 'run,
                         Some(Cmd::Apply(s, c, k, f)) => { pending = pending.or(f); setup = *s; clips = c; save_key = k; continue 'run; }
-                        Some(Cmd::Update(s, c, k)) => { setup = *s; clips = c; save_key = k; continue 'run; }
+                        Some(Cmd::Update(s, c, k, f)) => { pending = pending.or(f); setup = *s; clips = c; save_key = k; continue 'run; }
                         Some(Cmd::Show(_)) | Some(Cmd::Answered(_)) | Some(Cmd::Again) => continue 'run,
                     },
                 }
@@ -653,6 +818,9 @@ async fn supervise(
         let mut shown_for_silence = false;
         let mut hidden_once = false;
         let mut restarting = false;
+        // Closed as nothing needs it: a restart that stops at the closed state.
+        let mut closing = false;
+        let mut want_gone = false;
         let mut stopping = false;
         let mut asked: Option<Instant> = None;
         let gone = tokio::time::sleep(DROPPED);
@@ -663,7 +831,14 @@ async fn supervise(
         let mut dropped = false;
         // Why the app ended this OBS itself, for the words after its exit.
         let mut ended: Option<String> = None;
+        // Nothing needs OBS, but its window is open (on Linux from OBS's own tray icon): it runs
+        // on, looked at again until the window is gone.
+        let mut kept_for_window = false;
+        let mut recheck = tokio::time::interval(WINDOW_CHECK);
+        recheck.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
         loop {
+            // nothing needs OBS, nor is its window open
+            let mut unneeded = false;
             tokio::select! {
                 _ = crash_check.tick(), if ended.is_none() && !stopping && !restarting => {
                     if let Some((report, _)) = obs.crash_report(started_at, 1) {
@@ -722,6 +897,11 @@ async fn supervise(
                         if started.elapsed() >= QUICK {
                             quick_in_row = 0;
                         }
+                        // a close the app asked for is no stop of OBS's own: a calm run before it
+                        // clears the count as a stop after it would
+                        if closing && started.elapsed() >= CALM {
+                            crashes = 0;
+                        }
                         continue 'run;
                     }
                     if started.elapsed() >= CALM {
@@ -763,16 +943,31 @@ async fn supervise(
                     }
                     tokio::select! {
                         _ = tokio::time::sleep(wait) => continue 'run,
+                        // nothing needs it any more: closed instead of started again
+                        _ = want.wait_for(|w| !*w), if reach != Reach::Tray && !shown_next => continue 'run,
                         cmd = rx.recv() => match cmd {
                             Some(Cmd::Stop(reply)) => { let _ = reply.send(()); break 'run; }
                             Some(Cmd::Hold(r)) => { held = true; let _ = r.send(()); continue 'run; }
                             Some(Cmd::Release) => { held = false; continue 'run; }
                             None => break 'run,
                             Some(Cmd::Apply(s, c, k, f)) => { pending = pending.or(f); setup = *s; clips = c; save_key = k; continue 'run; }
-                            Some(Cmd::Update(s, c, k)) => { setup = *s; clips = c; save_key = k; continue 'run; }
-                            Some(Cmd::Show(v)) => { if let Ok(mut l) = line.lock() { l.shown = v; } continue 'run; }
+                            Some(Cmd::Update(s, c, k, f)) => { pending = pending.or(f); setup = *s; clips = c; save_key = k; continue 'run; }
+                            Some(Cmd::Show(v)) => { shown_next = v; continue 'run; }
                             Some(Cmd::Answered(_)) | Some(Cmd::Again) => continue 'run,
                         },
+                    }
+                }
+                _ = recheck.tick(), if kept_for_window && !restarting && !stopping && ended.is_none() => {
+                    let shown = line.lock().map(|l| l.shown).unwrap_or(false);
+                    unneeded = !*want.borrow() && !shown;
+                    kept_for_window = unneeded;
+                }
+                w = want.changed(), if !want_gone => {
+                    if w.is_err() {
+                        want_gone = true;
+                    } else {
+                        let shown = line.lock().map(|l| l.shown).unwrap_or(false);
+                        unneeded = !*want.borrow_and_update() && !shown;
                     }
                 }
                 cmd = rx.recv() => {
@@ -789,14 +984,20 @@ async fn supervise(
                             set(&line, &*changed, "starting", "starting OBS again with the new setup".into());
                             close_then_end(&pid, reach);
                         }
+                        Some(Cmd::Show(v)) if restarting => shown_next = v,
                         Some(Cmd::Show(v)) if reach != Reach::Tray => {
                             tracing::debug!(shown = v, "OBS's window shown or hidden");
                             if let Ok(mut l) = line.lock() { l.shown = v; }
                             show(reach, pid.load(Ordering::Relaxed), v);
                             changed();
+                            unneeded = !v && !*want.borrow();
                         }
                         Some(Cmd::Show(_)) => {}
-                        Some(Cmd::Update(s, c, k)) => {
+                        Some(Cmd::Update(s, c, k, f)) => {
+                            // one that has not answered yet did not take the change either
+                            if !answered {
+                                pending = pending.or(f);
+                            }
                             setup = *s;
                             clips = c;
                             save_key = k;
@@ -814,8 +1015,9 @@ async fn supervise(
                                 let keep = line.lock().map(|l| l.shown && !shown_for_silence).unwrap_or(false);
                                 if !keep {
                                     if let Ok(mut l) = line.lock() { l.shown = false; }
-                                    show(reach, pid.load(Ordering::Relaxed), false);
                                 }
+                                // Show OBS asked before it ran: shown here, as its start hid it
+                                show(reach, pid.load(Ordering::Relaxed), keep);
                             }
                             if silent {
                                 silent = false;
@@ -867,6 +1069,38 @@ async fn supervise(
                         }
                     }
                 }
+            }
+            if unneeded && !restarting && !stopping && ended.is_none() && reach != Reach::Tray {
+                let p = pid.load(Ordering::Relaxed);
+                if tokio::task::spawn_blocking(move || obsproc::main_shown(p))
+                    .await
+                    .unwrap_or(false)
+                {
+                    if !std::mem::replace(&mut kept_for_window, true) {
+                        tracing::info!(
+                            pid = p,
+                            "the bundled OBS stays while its window is open, though nothing else needs it"
+                        );
+                    }
+                    continue;
+                }
+                kept_for_window = false;
+                closing = true;
+                restarting = true;
+                asked = Some(Instant::now());
+                hurry.store(true, Ordering::Relaxed);
+                ready.send_replace(false);
+                tracing::info!(
+                    pid = pid.load(Ordering::Relaxed),
+                    "the bundled OBS closes: nothing needs it now"
+                );
+                set(
+                    &line,
+                    &*changed,
+                    "closing",
+                    "closing, as nothing needs it now".into(),
+                );
+                close_then_end(&pid, reach);
             }
         }
     }
@@ -920,6 +1154,31 @@ fn end(reach: Reach, pid: u32) {
             obsproc::task_end();
             obsproc::kill(pid);
         }
+    }
+}
+
+/// An OBS of reel's found running while nothing needs it: one with the highest rights (the
+/// task's at sign-in) is closed through its task, as at Quit; one left from before is ended, as
+/// a start would end it.
+async fn close_unneeded(p: u32, reach: Reach, elevated: bool) {
+    if !elevated {
+        tracing::info!(pid = p, "a bundled OBS left from before is ended");
+        obsproc::kill(p);
+        return;
+    }
+    tracing::info!(
+        pid = p,
+        "the bundled OBS the task started at sign-in is closed: nothing needs it now"
+    );
+    let cell = Arc::new(AtomicU32::new(p));
+    close_then_end(&cell, reach);
+    let gone = tokio::task::spawn_blocking(move || obsproc::gone(p, GRACE))
+        .await
+        .unwrap_or(false);
+    cell.store(0, Ordering::Relaxed);
+    if !gone {
+        tracing::warn!(pid = p, "OBS did not close in time and is ended");
+        end(reach, p);
     }
 }
 
@@ -1174,14 +1433,28 @@ mod tests {
             said: impl Fn(super::Said) + Send + Sync + 'static,
             known: Known,
         ) -> super::ObsBox {
+            self.start_with(setup, true, said, known)
+        }
+
+        /// Started while nothing needs OBS.
+        fn start_unneeded(&self, setup: reel_desktop_core::bundled::ObsSetup) -> super::ObsBox {
+            self.start_with(setup, false, |_| {}, Known::default())
+        }
+
+        fn start_with(
+            &self,
+            setup: reel_desktop_core::bundled::ObsSetup,
+            wanted: bool,
+            said: impl Fn(super::Said) + Send + Sync + 'static,
+            known: Known,
+        ) -> super::ObsBox {
             super::ObsBox::start(
                 (
                     reel_desktop_core::bundled::Bundled::linux(self.exe.clone(), self.dir.path()),
                     None,
                 ),
-                setup,
-                self.dir.path().join("clips"),
-                "F9".into(),
+                (setup, self.dir.path().join("clips"), "F9".into()),
+                wanted,
                 || {},
                 said,
                 move || known.clone(),
@@ -1533,6 +1806,215 @@ mod tests {
         assert_eq!(said(), "start\nstop\nstart\n", "started once");
         bx.stop();
         wait_for("start\nstop\nstart\nstop\n");
+    }
+
+    /// The stand-in's starts and stops so far.
+    #[cfg(target_os = "linux")]
+    fn counts(st: &Standin) -> (usize, usize) {
+        let said = st.said();
+        (
+            said.lines().filter(|l| *l == "start").count(),
+            said.lines().filter(|l| *l == "stop").count(),
+        )
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn an_obs_nothing_needs_is_closed_as_at_quit_and_started_again_with_no_count_of_stops() {
+        let st = Standin::new();
+        let bx = st.start(Default::default());
+        st.wait_for("start\n");
+        line_in(&bx, "running");
+        for n in 1..=super::TRIES as usize + 2 {
+            bx.want(false);
+            let l = line_in(&bx, "closed");
+            assert_eq!(l.line, super::CLOSED);
+            assert!(l.closed() && bx.closing());
+            assert_eq!(counts(&st), (n, n), "closed with SIGTERM, as at Quit");
+            std::thread::sleep(Duration::from_millis(300));
+            assert_eq!(counts(&st), (n, n), "not started again by itself");
+            bx.want(true);
+            st.wait_for(&format!("{}start\n", "start\nstop\n".repeat(n)));
+            line_in(&bx, "running");
+        }
+        assert_ne!(
+            bx.line().state,
+            "gave_up",
+            "a close the app asked for is no stop"
+        );
+        bx.stop();
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_box_started_while_nothing_needs_obs_starts_none_and_a_change_reaches_its_next_start() {
+        use reel_desktop_core::bundled::ObsSetup;
+        let st = Standin::new();
+        let clips = st.dir.path().join("clips");
+        let bx = st.start_unneeded(ObsSetup::default());
+        line_in(&bx, "closed");
+        let ready = bx.ready();
+        let profile = st
+            .dir
+            .path()
+            .join("obs/obs-studio/basic/profiles/reel/basic.ini");
+        let scenes = st.dir.path().join("obs/obs-studio/basic/scenes/reel.json");
+        std::thread::sleep(Duration::from_millis(300));
+        assert_eq!(st.said(), "", "no OBS started");
+        assert!(!*ready.borrow(), "nothing to connect to");
+        assert!(!profile.exists(), "nothing written");
+        bx.want(true);
+        st.wait_for("start\n");
+        bx.want(false);
+        st.wait_for("start\nstop\n");
+        line_in(&bx, "closed");
+        let written = std::fs::read_to_string(&profile).unwrap();
+        // a setting of reel's changed while it is closed (a restart's change), then a volume (a
+        // change the running OBS would take over its WebSocket)
+        let longer = ObsSetup {
+            clip_seconds: 45,
+            ..ObsSetup::default()
+        };
+        bx.apply(
+            longer.clone(),
+            clips.clone(),
+            "F9".into(),
+            Some((ObsSetup::default(), clips.clone(), "F9".into())),
+        );
+        let mut louder = longer.clone();
+        louder.volumes.insert("Desktop audio".into(), -6.0);
+        bx.update(
+            louder,
+            clips.clone(),
+            "F9".into(),
+            Some((longer, clips.clone(), "F9".into())),
+        );
+        drop(bx.hold());
+        std::thread::sleep(Duration::from_millis(500));
+        assert_eq!(st.said(), "start\nstop\n", "not started for them");
+        assert_eq!(
+            std::fs::read_to_string(&profile).unwrap(),
+            written,
+            "written at the next start, not before"
+        );
+        bx.want(true);
+        st.wait_for("start\nstop\nstart\n");
+        let p = std::fs::read_to_string(&profile).unwrap();
+        assert!(
+            p.contains("RecRBTime=45"),
+            "the clip length changed while closed:\n{p}"
+        );
+        let c: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(&scenes).unwrap()).unwrap();
+        let desktop = c["sources"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|s| s["name"] == "Desktop audio")
+            .expect("the desktop audio");
+        let want = reel_desktop_core::bundled::volume_mul(-6.0);
+        assert!(
+            (desktop["volume"].as_f64().unwrap() - want).abs() < 1e-9,
+            "the volume set while closed: {}",
+            desktop["volume"]
+        );
+        bx.stop();
+        st.wait_for("start\nstop\nstart\nstop\n");
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn show_obs_starts_a_closed_obs_and_its_window_keeps_it_until_hidden() {
+        let st = Standin::new();
+        let bx = st.start_unneeded(Default::default());
+        line_in(&bx, "closed");
+        bx.show(true);
+        st.wait_for("start\n");
+        let l = line_in(&bx, "running");
+        assert!(l.shown, "shown as it starts");
+        assert!(!bx.closing());
+        bx.answered(true);
+        std::thread::sleep(Duration::from_millis(300));
+        assert_eq!(
+            st.said(),
+            "start\n",
+            "its window keeps it, nothing else needing it"
+        );
+        bx.show(false);
+        st.wait_for("start\nstop\n");
+        line_in(&bx, "closed");
+        bx.want(true);
+        st.wait_for("start\nstop\nstart\n");
+        bx.show(true);
+        for _ in 0..100 {
+            if bx.line().shown {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        bx.want(false);
+        std::thread::sleep(Duration::from_millis(300));
+        assert_eq!(bx.line().state, "running", "shown: it runs on");
+        assert_eq!(st.said(), "start\nstop\nstart\n");
+        bx.stop();
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn quit_and_a_step_in_program_files_while_obs_is_closed_wait_for_nothing() {
+        let st = Standin::new();
+        let bx = st.start_unneeded(Default::default());
+        line_in(&bx, "closed");
+        let t = std::time::Instant::now();
+        let held = bx.hold();
+        drop(held);
+        bx.stop();
+        assert!(t.elapsed() < Duration::from_secs(1), "{:?}", t.elapsed());
+        assert_eq!(st.said(), "");
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn an_obs_that_stops_by_itself_while_nothing_needs_it_any_more_is_left_closed() {
+        let st = Standin::running("echo start >> {log}\nsleep 0.3\nexit 3");
+        let bx = st.start(Default::default());
+        line_in(&bx, "restarting");
+        bx.want(false);
+        line_in(&bx, "closed");
+        let n = counts(&st).0;
+        std::thread::sleep(Duration::from_secs(1));
+        assert_eq!(counts(&st).0, n, "not started again");
+        bx.stop();
+    }
+
+    #[test]
+    fn what_needs_reels_obs_and_what_closes_it() {
+        use super::{need, Need, Needs};
+        assert_eq!(need(&Needs::default()), None, "nothing: closed");
+        let all = Needs {
+            always: true,
+            game: true,
+            recording: true,
+            setup: true,
+            reading: true,
+            page: true,
+        };
+        assert_eq!(need(&all), Some(Need::Always), "always: as long as the app");
+        let some = |f: fn(&mut Needs)| {
+            let mut n = Needs::default();
+            f(&mut n);
+            need(&n)
+        };
+        assert_eq!(some(|n| n.game = true), Some(Need::Game));
+        assert_eq!(some(|n| n.recording = true), Some(Need::Recording));
+        assert_eq!(some(|n| n.setup = true), Some(Need::Setup));
+        assert_eq!(some(|n| n.reading = true), Some(Need::Reading));
+        assert_eq!(some(|n| n.page = true), Some(Need::Page));
+        assert_eq!(
+            Need::Game.words(),
+            "a game runs",
+            "said in the log as OBS starts"
+        );
     }
 
     #[test]

@@ -262,7 +262,9 @@ pub fn spawn_updated(rt: Runtime) {
             return;
         }
         for _ in 0..90 {
-            if rt.lock().obs.connected {
+            // closed as nothing needs it, OBS starts with the next game
+            let closed = rt.lock().obs_box.as_ref().is_some_and(|b| b.closing());
+            if rt.lock().obs.connected || closed {
                 return;
             }
             tokio::time::sleep(Duration::from_secs(1)).await;

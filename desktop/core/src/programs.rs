@@ -284,6 +284,18 @@ pub fn buffer_runs(every: &Every, running: &[Running]) -> bool {
     kept
 }
 
+/// Whether reel's OBS is needed for what runs: always, unless the replay buffer runs only while
+/// a game runs; then while a running program would have it run, whether or not another's own
+/// setting holds it off. A program that holds it off needs no OBS by itself.
+pub fn obs_needed(every: &Every, running: &[Running]) -> bool {
+    every.buffer_always
+        || running.iter().any(|r| match r.entry.resolve(every).buffer {
+            Buffer::Runs => true,
+            Buffer::InFullscreen => r.fullscreen,
+            Buffer::Stops | Buffer::NotStarted => false,
+        })
+}
+
 /// The running program a session recording starts with, if one records by itself: one
 /// recording, whatever runs.
 pub fn records<'a>(every: &Every, running: &[Running<'a>]) -> Option<&'a Entry> {
@@ -955,6 +967,42 @@ mod tests {
             );
             assert!(!buffer_runs(&mode, &[run(&heavy, false), run(&new, true)]));
         }
+    }
+
+    #[test]
+    fn reels_obs_is_needed_while_a_program_would_have_the_buffer_run() {
+        let games = every(false, false, true, false);
+        let always = Every::default();
+        let game = entry("/g/game", Class::Game);
+        let tool = entry("/g/tool", Class::NotAGame);
+        let new = entry("/g/new", Class::NotSorted);
+        let ignored = entry("/g/ignored", Class::Ignored);
+        let mut heavy = entry("/g/heavy", Class::Game);
+        heavy.own.buffer = Own::Off;
+        let mut kept = entry("/g/kept", Class::NotAGame);
+        kept.own.buffer = Own::On;
+        assert!(obs_needed(&always, &[]), "always: as long as the app runs");
+        assert!(!obs_needed(&games, &[]), "no game runs");
+        assert!(obs_needed(&games, &[run(&game, false)]));
+        assert!(!obs_needed(
+            &games,
+            &[run(&tool, true), run(&ignored, true)]
+        ));
+        assert!(obs_needed(&games, &[run(&kept, false)]), "its own On");
+        assert!(!obs_needed(&games, &[run(&new, false)]), "behind");
+        assert!(obs_needed(&games, &[run(&new, true)]), "in full screen");
+        assert!(
+            !obs_needed(&games, &[run(&heavy, false)]),
+            "a game with the buffer off needs no OBS by itself"
+        );
+        assert!(
+            obs_needed(&games, &[run(&game, false), run(&heavy, false)]),
+            "beside another game it runs, the buffer held off"
+        );
+        assert!(!buffer_runs(
+            &games,
+            &[run(&game, false), run(&heavy, false)]
+        ));
     }
 
     #[test]

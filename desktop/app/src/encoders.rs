@@ -92,11 +92,14 @@ pub struct Trial {
 }
 
 impl Trial {
-    /// None when the app does not run OBS itself.
+    /// None when the app does not run OBS itself. OBS runs for the tries, also one closed as
+    /// nothing needed it.
     pub fn begin(rt: &Runtime) -> Option<Trial> {
         if !rt.bundled_in_use() || rt.lock().obs_box.is_none() {
             return None;
         }
+        rt.lock().obs_trying = true;
+        rt.want_obs();
         Some(Trial {
             rt: rt.clone(),
             tried: Mutex::new(None),
@@ -141,7 +144,7 @@ impl Trial {
         let tried = self.tried.lock().unwrap_or_else(|e| e.into_inner()).take();
         match tried {
             Some(tried) => restore(self.rt.clone(), tried).await,
-            None => self.rt.lock().encoder_trial = None,
+            None => done(&self.rt),
         }
     }
 }
@@ -154,20 +157,42 @@ impl Drop for Trial {
             Some(tried) => {
                 tauri::async_runtime::spawn(restore(rt, tried));
             }
-            None => rt.lock().encoder_trial = None,
+            None => done(&rt),
         }
     }
 }
 
+/// The tries are over: they no longer need OBS.
+fn done(rt: &Runtime) {
+    {
+        let mut g = rt.lock();
+        g.encoder_trial = None;
+        g.obs_trying = false;
+    }
+    rt.want_obs();
+}
+
 /// OBS back on the saved setup after the tries; what the app reads from OBS and the watch of
-/// a new encoder wait for it.
+/// a new encoder wait for it. An OBS nothing else needs closes instead, the saved setup written
+/// at its next start.
 async fn restore(rt: Runtime, tried: ObsSetup) {
     let s = rt.settings();
-    let (gen, bx) = {
-        let g = rt.lock();
+    let (gen, bx, needed) = {
+        let mut g = rt.lock();
+        g.obs_trying = false;
+        let trial = g.encoder_trial.take();
+        let needed = g.obs_need(Instant::now()).is_some();
+        // the try goes on until OBS runs with the saved encoder again
+        if needed {
+            g.encoder_trial = trial;
+        }
         let gen = g.obs_seen.borrow().gen;
-        (gen, g.obs_box.clone())
+        (gen, g.obs_box.clone(), needed)
     };
+    // told before the start again, which then stops at closed
+    if !needed {
+        rt.want_obs();
+    }
     if let Some(bx) = &bx {
         bx.apply(
             s.obs.setup.clone(),
@@ -176,16 +201,26 @@ async fn restore(rt: Runtime, tried: ObsSetup) {
             Some((tried, s.clips_dir, s.hotkeys.save)),
         );
     }
-    let back = until(&rt, START, |x| x.gen > gen && x.connected).await;
+    let back = match needed {
+        true => until(&rt, START, |x| x.gen > gen && x.connected).await,
+        false => Ok(()),
+    };
     rt.lock().encoder_trial = None;
     if let Some(bx) = bx {
         bx.trying(false);
     }
-    tracing::info!(
-        answered = back.is_ok(),
-        encoder = s.obs.setup.encoder_id(),
-        "setup: OBS runs with the saved encoder again"
-    );
+    rt.want_obs();
+    match needed {
+        true => tracing::info!(
+            answered = back.is_ok(),
+            encoder = s.obs.setup.encoder_id(),
+            "setup: OBS runs with the saved encoder again"
+        ),
+        false => tracing::info!(
+            encoder = s.obs.setup.encoder_id(),
+            "setup: OBS closes, nothing else needs it; the saved encoder is written at its next start"
+        ),
+    }
 }
 
 /// The encoders OBS listed at its last start that got as far: the running OBS's log, or the

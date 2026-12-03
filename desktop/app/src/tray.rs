@@ -149,7 +149,12 @@ pub fn items(st: &Status) -> Vec<Item> {
     // On Linux OBS's own tray icon opens its window.
     match st.obs_box.as_ref().filter(|b| b.can_show && !st.obs_linux) {
         Some(b) if b.shown => out.push(act("obs-hide", "Hide OBS", true)),
-        Some(b) => out.push(act("obs-show", "Open OBS", b.state == "running")),
+        // closed as nothing needs it, Open OBS starts it
+        Some(b) => out.push(act(
+            "obs-show",
+            "Open OBS",
+            b.state == "running" || b.closed(),
+        )),
         None => {}
     }
     out.push(Item::Gap);
@@ -575,6 +580,57 @@ mod tests {
         assert_eq!(&ids(&st)[..2], ["state", "obs-again"]);
         assert!(on(&st, "obs-again"));
         assert!(!on(&st, "obs-show"), "no window to open");
+    }
+
+    #[test]
+    fn an_obs_closed_until_a_game_starts_says_so_and_still_opens_and_records() {
+        let mut st = status("standalone", false, "");
+        let closed = crate::obsbox::BoxLine {
+            state: "closed".into(),
+            line: crate::obsbox::CLOSED.into(),
+            shown: false,
+            version: "33.0.1".into(),
+            elevated: false,
+            without_rights: false,
+            can_show: true,
+        };
+        say(
+            &mut st,
+            crate::status::Facts {
+                obs_box: Some(("closed", crate::obsbox::CLOSED)),
+                obs_connected: false,
+                replay: None,
+                held: Some(&crate::detect::Held::NoGame),
+                bundled: true,
+                ..running(true, false)
+            },
+        );
+        let (save, _) = crate::status::save_actions(
+            false,
+            Some(crate::status::OBS_CLOSED),
+            true,
+            false,
+            None,
+            false,
+            true,
+        );
+        st.save = save;
+        st.record = Action {
+            ok: true,
+            why: String::new(),
+        };
+        st.obs_box = Some(closed);
+        let got = entries(&st);
+        assert_eq!(got[0].1, "waiting for a game");
+        assert_eq!(st.state_line, crate::status::CLOSED_LINE);
+        assert!(!on(&st, "save"));
+        assert!(
+            got.iter()
+                .any(|(id, l, _)| id == "save-why" && l == "OBS is closed until a game starts"),
+            "{got:?}"
+        );
+        assert!(on(&st, "session"), "a session recording starts OBS");
+        assert!(on(&st, "obs-show"), "Open OBS starts it");
     }
 
     #[test]

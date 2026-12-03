@@ -114,6 +114,12 @@ pub fn window_titles(pid: u32) -> Vec<String> {
     sys::window_titles(pid)
 }
 
+/// Whether OBS's main window is on the screen, minimized to the taskbar too, as far as the app
+/// can see: on Wayland it sees no other app's window.
+pub fn main_shown(pid: u32) -> bool {
+    sys::main_shown(pid)
+}
+
 /// Running OBS processes: a user's own (another program file) and the bundled one's.
 #[derive(Debug, Default)]
 pub struct Running {
@@ -476,6 +482,12 @@ mod sys {
             .filter(|w| !w.title.is_empty() && (w.visible || super::is_main(&w.title)))
             .map(|w| w.title)
             .collect()
+    }
+
+    pub fn main_shown(pid: u32) -> bool {
+        listed(pid)
+            .iter()
+            .any(|w| w.visible && super::main_window(w))
     }
 
     fn image(pid: u32) -> Option<String> {
@@ -1014,6 +1026,22 @@ mod sys {
                     .collect()
             })
             .unwrap_or_default()
+    }
+
+    pub fn main_shown(pid: u32) -> bool {
+        let pid = pid.to_string();
+        command("xdotool")
+            .args([
+                "search",
+                "--all",
+                "--onlyvisible",
+                "--pid",
+                pid.as_str(),
+                "--name",
+                "^OBS (Studio )?[0-9]",
+            ])
+            .output()
+            .is_ok_and(|o| !String::from_utf8_lossy(&o.stdout).trim().is_empty())
     }
 
     pub fn window_titles(pid: u32) -> Vec<String> {
