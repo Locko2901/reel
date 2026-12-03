@@ -59,4 +59,15 @@ helper window close
 for _ in $(seq 1 30); do [ "$(look)" = none ] && break; sleep 0.5; done
 [ "$(look)" = none ] || fail "close: $(look)"
 ok "close: OBS closed as its close button closes it"
+# while the replay buffer runs only with a game, reel closes this OBS between games and starts it
+# again through its task: the next start is as hidden as the first, with no safe mode question
+sleep 2
+wine "C:\\Program Files\\reel\\reel-elevate.exe" start >/dev/null 2>&1 &
+for _ in $(seq 1 120); do case "$(look)" in ""|none) sleep 1 ;; *) break ;; esac; done
+sleep 5
+[ "$(look)" = "hidden normal" ] || fail "OBS's main window at its start after the close (a safe mode question holds it back?): $(look)"
+helper window close
+for _ in $(seq 1 30); do [ "$(look)" = none ] && break; sleep 0.5; done
+[ "$(look)" = none ] || fail "the second close: $(look)"
+ok "started again after the close: its main window hidden as at the first start, no safe mode question; closed again"
 wineserver -k 2>/dev/null || true

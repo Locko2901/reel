@@ -48,6 +48,12 @@ for_wine() { # each OBS an installer laid down, as check-obs-window.sh runs it
 settings() { # settings <true|false>: the setup done, Capture games that run as administrator as given
   printf '{"server_url":"http://127.0.0.1:9","clips_dir":"C:\\\\Clips","obs":{"bundled":true,"setup":{"done":true,"elevated":%s}},"startup":{"autostart":false},"log_level":"info"}' "$1" > "$SET/settings.json"
 }
+games() { # the replay buffer only while a game runs, Ember Pass a game of the list (a stand-in), a grace period of 5 s
+  printf '{"server_url":"http://127.0.0.1:9","clips_dir":"C:\\\\Clips","obs":{"bundled":true,"replay_buffer":"games","setup":{"done":true,"elevated":false}},"session":{"grace_seconds":5},"startup":{"autostart":false},"log_level":"info"}' > "$SET/settings.json"
+  printf '{"entries":[{"id":"p-ember","path":"C:\\\\Games\\\\Ember Pass\\\\EmberPass.exe","name":"Ember Pass","class":"game","came":"hand","came_at":"2026-11-01T10:00:00Z"}]}' > "$SET/programs.json"
+  mkdir -p "$WINEPREFIX/drive_c/Games/Ember Pass"
+  cp /work/desktop/.wine-standins/standin_game.exe "$WINEPREFIX/drive_c/Games/Ember Pass/EmberPass.exe"
+}
 log() { cat "$I"/logs/* 2>/dev/null; }
 start_app() { (cd "$I" && wine "$I/reel-desktop.exe" --hidden >/dev/null 2>&1 &); }
 connected() { # connected <OBS version> <seconds>
@@ -81,6 +87,26 @@ connected "$OBS" 90 || fail "Capture games that run as administrator on, no copy
 log | grep -q 'line=running, hidden, without the highest rights' || fail "the app did not say OBS runs without the highest rights"
 ! log | grep -q 'OBS did not start' || fail "the app said OBS did not start: $(log | grep -m1 'OBS did not start' | cut -c1-200)"
 ok "Capture games that run as administrator on, no copy in Program Files and no task: OBS started without the rights, the app saying why ($(log | grep -m1 -o 'the copy of OBS in Program Files is not there[^"]*' | head -1))"
+quit
+
+rm -f "$I"/logs/* "$I"/obs/config/obs-studio/logs/*
+games
+start_app
+for _ in $(seq 1 30); do log | grep -q 'the bundled OBS state="closed"' && break; sleep 1; done
+log | grep -q 'the bundled OBS state="closed" line=closed until a game starts' || fail "while a game runs, and none runs: the app did not say its OBS is closed"
+sleep 10
+! pgrep -f 'reel-capture.exe' >/dev/null || fail "while a game runs, and none runs: OBS started"
+(cd "$WINEPREFIX/drive_c/Games/Ember Pass" && wine "C:\\Games\\Ember Pass\\EmberPass.exe" >/dev/null 2>&1 &)
+connected "$OBS" 90 || fail "while a game runs: the app did not start its OBS with the game and connect to it"
+log | grep -q 'game: Ember Pass started' || fail "the running check did not see the stand-in game"
+for _ in $(seq 1 30); do replay && break; sleep 1; done
+replay || fail "while a game runs: OBS's replay buffer did not start with the game"
+pkill -f 'EmberPass.exe' || true
+for _ in $(seq 1 60); do pgrep -f 'reel-capture.exe' >/dev/null || break; sleep 1; done
+! pgrep -f 'reel-capture.exe' >/dev/null || fail "OBS still runs a minute after the game closed (its grace period: 5 s)"
+log | grep -q 'the bundled OBS exited, after it was asked to close pid=[0-9]* code=0 ' || fail "OBS was not closed as Quit closes it: $(log | grep 'the bundled OBS exited' | tail -1)"
+! log | grep -q 'the bundled OBS exited by itself' || fail "the close was taken for a crash"
+ok "while a game runs: no OBS with no game; a stand-in game started it with its replay buffer; once the game closed and its grace period of 5 s passed, OBS closed as Quit closes it (WM_CLOSE, exit code 0), no crash said"
 quit
 rm -rf "$W/fresh"
 

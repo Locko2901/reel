@@ -154,9 +154,9 @@ desktop-check-windows: desktop-sidecars-windows ## Clippy of the desktop workspa
 	$(DESKTOP_RUN) -w /work/desktop $(DESKTOP_IMAGE) sh -c 'cargo xwin clippy --target x86_64-pc-windows-msvc --all-targets -- -D warnings'
 
 desktop-stop-helper: desktop-image ## The installers' helpers and the stand-ins their checks run, built for Windows
-	$(DESKTOP_RUN) -w /work/desktop $(DESKTOP_IMAGE) sh -c 'cargo xwin build --release --target x86_64-pc-windows-msvc -p reel-desktop-core --bin reel-stop --bin reel-elevate --example standin_obs --example standin_app --example elevate_parts \
+	$(DESKTOP_RUN) -w /work/desktop $(DESKTOP_IMAGE) sh -c 'cargo xwin build --release --target x86_64-pc-windows-msvc -p reel-desktop-core --bin reel-stop --bin reel-elevate --example standin_obs --example standin_app --example standin_game --example elevate_parts \
 	  && cp /target/x86_64-pc-windows-msvc/release/reel-stop.exe /target/x86_64-pc-windows-msvc/release/reel-elevate.exe app/nsis/ && mkdir -p .wine-standins \
-	  && cp /target/x86_64-pc-windows-msvc/release/reel-stop.exe /target/x86_64-pc-windows-msvc/release/reel-elevate.exe /target/x86_64-pc-windows-msvc/release/examples/standin_obs.exe /target/x86_64-pc-windows-msvc/release/examples/standin_app.exe /target/x86_64-pc-windows-msvc/release/examples/elevate_parts.exe .wine-standins/'
+	  && cp /target/x86_64-pc-windows-msvc/release/reel-stop.exe /target/x86_64-pc-windows-msvc/release/reel-elevate.exe /target/x86_64-pc-windows-msvc/release/examples/standin_obs.exe /target/x86_64-pc-windows-msvc/release/examples/standin_app.exe /target/x86_64-pc-windows-msvc/release/examples/standin_game.exe /target/x86_64-pc-windows-msvc/release/examples/elevate_parts.exe .wine-standins/'
 
 desktop-obs-fresh: desktop-stop-helper ## The installers' hooks under Wine, in small installers made from them
 	$(DESKTOP_RUN) -w /work $(DESKTOP_IMAGE) sh /work/desktop/ci/check-obs-fresh.sh
