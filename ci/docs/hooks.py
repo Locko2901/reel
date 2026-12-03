@@ -10,7 +10,8 @@ Some words are listed for a person to review, never failing the build: Discord, 
 where a page is really about it; a private repository; the GitHub account's name anywhere but
 the repository's own addresses.
 
-The site uses the web app's own fonts and icon, taken from web/assets as they are.
+The site uses the web app's own fonts and icon, taken from web/assets as they are, and reel.css's
+fonts block as assets/fonts.css.
 """
 
 import logging
@@ -75,6 +76,9 @@ def on_files(files, config):
         if f.abs_src_path.startswith(config["docs_dir"]) and f.src_uri.endswith(TEXT) and not f.is_documentation_page():
             with open(f.abs_src_path, encoding="utf-8", errors="replace") as fh:
                 check(f"docs/{f.src_uri}", fh.read())
+    with open(os.path.join(web, "assets", "reel.css"), encoding="utf-8") as fh:
+        css = fh.read()
+    files.append(File.generated(config, "assets/fonts.css", content=css[css.index("/* fonts:"):css.index("/* fonts end */")]))
     return files
 
 

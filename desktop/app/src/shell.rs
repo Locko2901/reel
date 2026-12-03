@@ -906,6 +906,42 @@ mod tests {
     }
 
     #[test]
+    fn the_apps_pages_keep_the_apps_type_under_any_servers_stylesheet() {
+        let assets = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../ui/assets");
+        let built = std::fs::read_to_string(assets.join("fonts.css"))
+            .expect("build.rs writes the fonts' block");
+        assert_eq!(built, css_block("fonts"));
+        assert!(built.contains("--sans:") && built.contains("--mono:"));
+        let css = include_str!("../../../web/assets/reel.css");
+        assert_eq!(
+            css.matches("@font-face").count(),
+            built.matches("@font-face").count(),
+            "reel.css names its fonts in the fonts block alone"
+        );
+        assert_eq!(css.matches("--sans:").count(), 1);
+        assert_eq!(css.matches("--mono:").count(), 1);
+        for file in built.split("url(fonts/").skip(1) {
+            let file = file.split(')').next().unwrap();
+            assert!(assets.join("fonts").join(file).is_file(), "{file}");
+        }
+        for page in [
+            include_str!("../../ui/index.html"),
+            include_str!("../../ui/offline.html"),
+            include_str!("../../ui/setup.html"),
+        ] {
+            let at = |href: &str| {
+                page.find(&format!(r#"<link rel="stylesheet" href="{href}">"#))
+                    .expect(href)
+            };
+            assert!(
+                at("assets/reel.css") < at("assets/fonts.css")
+                    && at("assets/fonts.css") < at("app.css"),
+                "the server's stylesheet goes in right after reel.css: fonts.css must follow it"
+            );
+        }
+    }
+
+    #[test]
     fn an_older_id_opens_the_page_that_holds_it_now() {
         for (old, standalone, now) in [
             ("obs", false, "capture"),

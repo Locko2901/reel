@@ -12,7 +12,7 @@ comes from others under their own licences, listed here with where each one's so
 | **reel light** for Windows | ffmpeg and ffprobe, the WebView2 bootstrapper, the Rust crates |
 | The AppImage for Linux | ffmpeg and ffprobe, WebKitGTK, GTK, GStreamer and their libraries from Debian 12, the Rust crates |
 | The .deb for Linux | ffmpeg and ffprobe, the Rust crates (WebKitGTK and GStreamer come from your distribution) |
-| Every page reel serves, and the docs site | the Geist and Geist Mono fonts |
+| Every page reel serves, and the docs site | the Atkinson Hyperlegible Next and Atkinson Hyperlegible Mono fonts |
 
 ## OBS Studio
 
@@ -69,9 +69,13 @@ window runs on it; nothing of it is changed.
 
 ## Fonts
 
-[Geist and Geist Mono](https://github.com/vercel/geist-font), Copyright 2024 The Geist Project
-Authors, under the SIL Open Font License 1.1, whose text is beside them in
-[`web/assets/fonts/LICENSE-geist`](web/assets/fonts/LICENSE-geist).
+[Atkinson Hyperlegible Next](https://github.com/googlefonts/atkinson-hyperlegible-next), Copyright
+2020-2024 The Atkinson Hyperlegible Next Project Authors, and
+[Atkinson Hyperlegible Mono](https://github.com/googlefonts/atkinson-hyperlegible-next-mono),
+Copyright 2020-2024 The Atkinson Hyperlegible Mono Project Authors, both under the SIL Open Font
+License 1.1, whose text is beside them in
+[`web/assets/fonts/LICENSE-atkinson-hyperlegible`](web/assets/fonts/LICENSE-atkinson-hyperlegible).
+The files are the woff2 subsets of the Fontsource packages 5.3.0, unchanged.
 
 [Selawik](https://github.com/microsoft/Selawik), Copyright 2015 Microsoft Corporation, with
 Reserved Font Name Selawik, under the SIL Open Font License 1.1, whose text is beside it in

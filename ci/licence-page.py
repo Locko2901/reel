@@ -28,14 +28,9 @@ MARK = (
 )
 
 STYLE = """
-@font-face { font-family: "Geist"; font-weight: 400; font-display: swap; src: url(/assets/fonts/geist-latin-400-normal.woff2) format("woff2"); }
-@font-face { font-family: "Geist"; font-weight: 500; font-display: swap; src: url(/assets/fonts/geist-latin-500-normal.woff2) format("woff2"); }
-@font-face { font-family: "Geist"; font-weight: 600; font-display: swap; src: url(/assets/fonts/geist-latin-600-normal.woff2) format("woff2"); }
-@font-face { font-family: "Geist Mono"; font-weight: 400; font-display: swap; src: url(/assets/fonts/geist-mono-latin-400-normal.woff2) format("woff2"); }
 :root {
   --bg: #0d0b10; --panel: #15121a; --raised: #1c1822; --line: #2a2533; --line-2: #3b3446;
   --text: #ededf0; --text-2: #a7a2ae; --text-3: #908a98; --accent: #f282d8;
-  --sans: "Geist", system-ui, sans-serif; --mono: "Geist Mono", ui-monospace, "SF Mono", Menlo, monospace;
   color-scheme: dark;
 }
 * { box-sizing: border-box; }
@@ -137,6 +132,13 @@ def gather(reports):
     return texts, declared, on_page, [f"{n} {v}: {why}" for (n, v), why in sorted(wanting.items())]
 
 
+def fonts():
+    """reel.css's fonts block, its files where the server serves them."""
+    css = (ROOT / "web" / "assets" / "reel.css").read_text(encoding="utf-8")
+    block = css[css.index("/* fonts:"):css.index("/* fonts end */")]
+    return block[block.index("*/") + 2:].replace("url(fonts/", "url(/assets/fonts/")
+
+
 def crate_link(name, version):
     n, v = html.escape(name), html.escape(version)
     return f'<a href="https://crates.io/crates/{n}/{v}">{n} {v}</a>'
@@ -158,7 +160,7 @@ def page(texts, on_page, elsewhere, version, tool):
         f'<meta name="reel-crates" content="{len(on_page)}">',
         f"<title>Licences · reel {html.escape(version)}</title>",
         '<link rel="icon" href="/assets/icon.svg" type="image/svg+xml">',
-        f"<style>{STYLE}</style>",
+        f"<style>{fonts()}{STYLE}</style>",
         "</head>",
         "<body>",
         f'<header class="top"><span class="wordmark">{MARK}reel</span></header>',

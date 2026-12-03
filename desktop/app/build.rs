@@ -1,8 +1,9 @@
 //! Copies reel's stylesheet, fonts and shared scripts from web/assets into the app's pages.
 use std::path::Path;
 
-/// A marked block of reel.css on its own (the tips', the nav's), for the app's page under a
-/// server's stylesheet that has none; shell.rs gives the same block to such a server's pages.
+/// A marked block of reel.css on its own, which the app's pages keep under a server's stylesheet:
+/// the fonts under any, the tips' and the nav's under one that has none (shell.rs gives those two
+/// to such a server's pages as well).
 fn block<'a>(css: &'a str, name: &str) -> std::io::Result<&'a str> {
     match (
         css.find(&format!("/* {name}:")),
@@ -19,11 +20,17 @@ fn copy_assets() -> std::io::Result<()> {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
     let web = root.join("../../web/assets");
     let out = root.join("../ui/assets");
+    // the app ships this folder whole, so no font an earlier build copied may stay in it
+    match std::fs::remove_dir_all(out.join("fonts")) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e),
+        _ => {}
+    }
     std::fs::create_dir_all(out.join("fonts"))?;
     std::fs::copy(web.join("reel.css"), out.join("reel.css"))?;
     let css = std::fs::read_to_string(web.join("reel.css"))?;
     std::fs::write(out.join("tips.css"), block(&css, "tips")?)?;
     std::fs::write(out.join("nav.css"), block(&css, "nav")?)?;
+    std::fs::write(out.join("fonts.css"), block(&css, "fonts")?)?;
     std::fs::copy(
         web.join("settings-icons.svg"),
         out.join("settings-icons.svg"),

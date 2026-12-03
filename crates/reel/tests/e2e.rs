@@ -4237,6 +4237,13 @@ async fn every_module_a_page_loads_carries_the_pages_build() {
         200,
         "the fonts follow the stylesheet's build: {font}"
     );
+    assert_eq!(
+        r.headers()
+            .get("access-control-allow-origin")
+            .and_then(|v| v.to_str().ok()),
+        Some("*"),
+        "the app's pages, of another origin, may load the fonts"
+    );
     let r = env
         .client
         .get(format!("{}/assets/js/lib.js", env.base))

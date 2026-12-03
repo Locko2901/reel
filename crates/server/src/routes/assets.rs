@@ -42,6 +42,14 @@ pub async fn asset(Path(path): Path<String>, RawQuery(query): RawQuery) -> Respo
                 r.headers_mut()
                     .insert("service-worker-allowed", HeaderValue::from_static("/"));
             }
+            // An app whose own copy has other fonts takes these from here for its pages, which
+            // are of another origin than this server.
+            if path.starts_with("fonts/") {
+                r.headers_mut().insert(
+                    header::ACCESS_CONTROL_ALLOW_ORIGIN,
+                    HeaderValue::from_static("*"),
+                );
+            }
             r
         }
         None => StatusCode::NOT_FOUND.into_response(),
