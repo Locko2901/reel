@@ -128,7 +128,7 @@ On Settings, **Essentials**, **The replay buffer**, its two cards:
 - **Always**, the default: as before, a clip can be saved at any time.
 - **While a game runs**: OBS's replay buffer starts with a game and stops once the last
   one closed and the [grace period](#the-grace-period) passed. It leaves the PC its memory and
-  its encoder while no game runs.
+  its encoder while no game runs; reel's own OBS closes with it ([below](#reels-obs-while-a-game-runs)).
 
 A game can also stop it while it runs, with its own **Replay buffer** set to **Off**: a heavy
 game that needs every bit of the PC. Such an Off wins over every other program that runs: the
@@ -136,6 +136,47 @@ buffer stays stopped until that game closes.
 
 With an OBS of your own, reel starts and stops OBS's replay buffer only with **Start it in
 OBS** on (Settings, **Clips**); choosing **While a game runs** turns it on, and says so. The setup's step **Games** asks the same, **Always** pressed.
+
+### reel's OBS while a game runs {#reels-obs-while-a-game-runs}
+
+With the OBS that came with reel (reel's own OBS on Linux) and **While a game runs**, OBS itself
+runs only while something needs it. It closes when the replay buffer stops because no game runs,
+at the end of the [grace period](#the-grace-period), the way **Quit** closes it: it stops its
+outputs, keeps its settings, and asks nothing about safe mode at its next start. Between games
+reel runs alone, without OBS's processes, its memory and its share of the CPU and the graphics
+card. With **Always**, OBS runs as long as reel does, as before.
+
+What starts it, each time on its own files, with every change made in the meantime:
+
+- **A game**, or on Windows a program not sorted yet while it has the whole screen: OBS starts
+  as the running check sees it, with its replay buffer from its start, and closes once the last
+  game closed and the grace period passed. OBS's own start comes before the buffer's: in reel's
+  checks on Linux the buffer ran about half a second after the running check saw the game,
+  where an OBS that ran already took a tenth of a second; a game spends those first seconds
+  loading.
+- **Record a session** (the window, the tray, its hotkey, a game that records by itself): OBS
+  starts, then the recording, and with no game it closes once the recording stopped and its file
+  is in.
+- **Open OBS** (Windows): OBS starts with its window open, and closes once **Hide OBS** read what
+  you changed in it. An OBS window that is open keeps OBS running, also on Linux, where it opens
+  from OBS's own tray icon; on Wayland reel cannot see it, so open it while a game runs or while
+  Settings, **Capture** is open.
+- Settings, **Capture**, whose meters, and on Linux its list of microphones, come from OBS: OBS
+  runs while the page shows them, and closes about 20 seconds after you leave it.
+- The setup's encoder test, which tries each encoder in OBS: OBS closes after it.
+
+What does not start it: a setting changed in the app (the encoder, the quality, the clip length,
+the microphone's filters, the levels) is written into OBS's files and holds from its next start;
+**Save clip** saves nothing, as with the buffer stopped ([below](#when-a-clip-cannot-be-saved)).
+Meanwhile the bar says **waiting for a game**, with `OBS is closed until a game starts, and the
+replay buffer with it`; the tray greys **Save clip** with `OBS is closed until a game starts`;
+Settings, **Capture** says `closed until a game starts`; and the grace period's countdown says
+`Ember Pass closed: the replay buffer stops and OBS closes in 0:45`.
+
+reel never starts or closes an OBS of your own. Nor does it close the copy for games that run as
+administrator while that copy's task starts OBS in its own tray (a copy an older reel made, until
+**Update the copy** under Settings, **Capture**): only Task Scheduler can end that OBS, as a crash
+would, without the close that lets it stop and keep its settings, so it runs as long as reel.
 
 ### Session recordings
 
@@ -197,8 +238,8 @@ replay buffer runs.` The tray names it on a line of its own, `Ember Pass runs: t
 stops when it closes`, and its tooltip ends with it.
 
 With the buffer stopped, the bar says **waiting for a game** (only while a game runs, and none
-runs) or **no replay buffer** (a game's own Off), the latter with **Games and apps** to change
-it. A program not sorted yet that takes the whole screen shows in the tray as `Quarry Kings is
+runs; with reel's own OBS, that OBS is closed until a game starts) or **no replay buffer** (a
+game's own Off), the latter with **Games and apps** to change it. A program not sorted yet that takes the whole screen shows in the tray as `Quarry Kings is
 new: sort it`, with **Game**, **Not a game**, **Ignore** and **Open in settings**.
 
 ## Renaming

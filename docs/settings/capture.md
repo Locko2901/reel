@@ -221,7 +221,10 @@ or that it is not in use. Its buttons:
 ### Use the OBS that came with reel {#obs-bundled}
 
 **Run a second OBS of reel's** on Linux. On, reel starts that OBS hidden with the app, sets it up,
-starts it again after a crash, and stops it when you quit. Off, the app connects to an OBS of your
+starts it again after a crash, and stops it when you quit; with [the replay
+buffer](essentials.md#obs-replay-buffer) only while a game runs, it runs only while something
+needs it, and its line says `closed until a game starts` meanwhile ([reel's OBS while a game
+runs](../games-and-apps.md#reels-obs-while-a-game-runs)). Off, the app connects to an OBS of your
 own, as under **obs-websocket** below. The setup's **Set it up for me** turns it on, and **Use my
 own OBS** off.
 

@@ -25,7 +25,9 @@ buffer runs:
   and the [grace period](games.md#session-grace-seconds) passed, 60 seconds unless you change it.
   While no game runs, the PC keeps the memory and the encoder time the buffer would take, and the
   Save key saves nothing: it plays the [No clip](clips.md#sounds-no-clip-enabled) sound and says
-  why. **Record a session** works all along.
+  why. **Record a session** works all along. reel's own OBS closes with the buffer and starts
+  with the next game, so between games reel runs alone: [reel's OBS while a game
+  runs](../games-and-apps.md#reels-obs-while-a-game-runs) says what else starts it.
 
 Each card's line says what a save keeps, with your key and your clip length. Which programs count as
 games is the list under [Games and apps](games.md), and a game's own [Replay
