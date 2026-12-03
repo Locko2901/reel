@@ -499,7 +499,8 @@ fn make(app: &AppHandle) -> tauri::Result<Webview> {
 /// The script the app runs on every page of both webviews for the sheet.
 pub fn script(sheet: bool) -> String {
     format!(
-        "(() => {{ const SHEET = {sheet};\n{}\n}})();",
+        "(() => {{ const SHEET = {sheet}; const ARRIVES = \"#{}\";\n{}\n}})();",
+        shell::ARRIVES,
         include_str!("sheet.js")
     )
 }

@@ -21,6 +21,11 @@ pub const SETTINGS_PAGE: &str = "index.html";
 pub const OFFLINE_PAGE: &str = "offline.html";
 pub const SETUP_PAGE: &str = "setup.html";
 
+/// The mark on the way into the library from the page the window waited on. The page it leads
+/// to draws at once (sheet.js), the waiting page's shapes filling in; it would otherwise hide until
+/// its script has run, and with no click before it no webview keeps the waiting page meanwhile.
+pub const ARRIVES: &str = "reel-arrives";
+
 /// reel's page background under every page, shown before a page has drawn; WebView2 would show
 /// white there, between two pages too.
 pub(crate) const BACKGROUND: tauri::window::Color = tauri::window::Color(0x0d, 0x0b, 0x10, 0xff);
@@ -350,6 +355,18 @@ fn first_page(server_url: &str, standalone: bool) -> Option<Url> {
     } else {
         local_url(&format!("{SETTINGS_PAGE}#server"))
     })
+}
+
+/// The library's page `page`, reached from `on`: marked when that is the page the window waited
+/// on and the sheet is not over it (under the sheet the library dims as it loads). A fragment
+/// stays on through the library's redirect, and sheet.js takes it off before the page's script
+/// runs; a page with a fragment of its own keeps it.
+pub fn arriving(page: &str, on: Option<View>, sheet_open: bool) -> String {
+    if on == Some(View::Offline) && !sheet_open && !page.contains('#') {
+        format!("{page}#{ARRIVES}")
+    } else {
+        page.to_string()
+    }
 }
 
 fn library(app: &AppHandle, first: Url) -> WebviewBuilder<tauri::Wry> {
@@ -1065,6 +1082,31 @@ mod tests {
             first_page("", false).and_then(|u| u.fragment().map(str::to_string)),
             Some("server".to_string())
         );
+    }
+
+    #[test]
+    fn the_library_reached_from_the_waiting_page_is_marked_to_draw_at_once() {
+        let page = "http://127.0.0.1:49152/app/open?ticket=t&to=%2F";
+        let marked = arriving(page, Some(View::Offline), false);
+        assert_eq!(marked, format!("{page}#{ARRIVES}"));
+        assert_eq!(
+            marked
+                .parse::<Url>()
+                .ok()
+                .and_then(|u| u.fragment().map(str::to_string)),
+            Some(ARRIVES.to_string())
+        );
+        // from the library itself, Settings or setup: as it was
+        assert_eq!(arriving(page, None, false), page);
+        assert_eq!(arriving(page, Some(View::Settings), false), page);
+        assert_eq!(arriving(page, Some(View::Setup), false), page);
+        // the sheet over the waiting page: the library dims as it loads, hidden until then
+        assert_eq!(arriving(page, Some(View::Offline), true), page);
+        // a page with its own fragment keeps it
+        let own = "https://clips.example.com/settings#storage";
+        assert_eq!(arriving(own, Some(View::Offline), false), own);
+        // sheet.js knows the mark
+        assert!(crate::sheet::script(false).contains(&format!("\"#{ARRIVES}\"")));
     }
 
     #[test]

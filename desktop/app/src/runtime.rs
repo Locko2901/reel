@@ -4375,6 +4375,7 @@ impl Runtime {
     /// waits for reel on this PC when it is not up yet.
     pub fn go_library(&self, path: &str) {
         let window = self.app.get_webview(shell::LIBRARY).is_some();
+        let on = window.then(|| shell::current(&self.app));
         let to = {
             let mut g = self.lock();
             let target = if g.settings.mode == Mode::Standalone {
@@ -4405,6 +4406,7 @@ impl Runtime {
                     None
                 }
                 Some((base, page)) => {
+                    let page = shell::arriving(&page, on, crate::sheet::is_open());
                     g.nav_nonce += 1;
                     g.page_alive = false;
                     g.asked = Some(page.clone());
