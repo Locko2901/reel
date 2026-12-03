@@ -10,6 +10,18 @@
 <body data-page="library">
 <main class="page offline-page">
   <div class="notice active update-ask" id="update-ask" role="status" hidden><span class="grow"><b id="update-ask-title"></b> <span id="update-ask-words"></span></span><div class="actions"><button class="small primary" id="update-ask-install" type="button">Install now</button><button class="small" id="update-ask-later" type="button">Later</button></div></div>
+  <div class="page-head lib-head start-head" id="start-head" hidden>
+    <h1>Library</h1>
+    <span class="lib-sum"><span class="start-line" id="start-line">Starting reel on this PC</span></span>
+    <div class="tools" aria-hidden="true" inert>
+      <span class="disk small muted"><button class="quiet" type="button">Clips 0.0 GB</button><button type="button">Refresh</button></span>
+      <button class="btn" type="button"><svg class="icon" viewBox="0 0 16 16"></svg><span>Starred</span></button>
+      <button class="btn" type="button"><svg class="icon" viewBox="0 0 16 16"></svg><span>Select</span></button>
+      <button class="btn" type="button"><svg class="icon" viewBox="0 0 16 16"></svg><span>Filter</span></button>
+      <span class="row small muted"><span class="row"><span class="sort-word">Sort</span><select><option>Newest</option></select></span></span>
+      <span class="btn primary lib-upload"><svg class="icon" viewBox="0 0 16 16"></svg><span>Upload</span></span>
+    </div>
+  </div>
   <div class="panel offline">
     <header><h2 id="offline-title">Cannot reach the server</h2></header>
     <div class="body">
@@ -24,6 +36,7 @@
       </div>
     </div>
   </div>
+  <div class="grid start-grid" id="start-grid" aria-hidden="true" hidden></div>
 </main>
 <div id="toasts"></div>
 <script type="module" src="offline.js"></script>
