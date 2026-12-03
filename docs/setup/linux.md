@@ -102,8 +102,10 @@ Linux:
   window stays minimised.
 
 From then on reel's OBS starts with the app, starts again after a crash, and stops when you quit
-reel. Its settings live in reel's folder: `~/.local/share/reel/obs` for an installed OBS, and
-`~/.var/app/com.obsproject.Studio/reel` for OBS from Flathub, the one place its sandbox may write.
+reel; with the replay buffer only while a game runs, it runs only while a game does ([reel's OBS
+while a game runs](../games-and-apps.md#reels-obs-while-a-game-runs)). Its settings live in reel's
+folder: `~/.local/share/reel/obs` for an installed OBS, and `~/.var/app/com.obsproject.Studio/reel`
+for OBS from Flathub, the one place its sandbox may write.
 Plugins you installed for your own OBS (under `~/.config/obs-studio/plugins`) work in reel's as
 well.
 

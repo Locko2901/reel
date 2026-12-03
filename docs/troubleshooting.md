@@ -287,7 +287,8 @@ second. The fixes, the first one first:
 
 Discord turns its Streamer Mode on by itself while it sees OBS running,
 by the program's name (`obs64.exe` on Windows, `obs` on Linux), and
-reel's OBS runs as long as reel does. That is why the OBS that comes
+reel's OBS runs as long as reel does (with the replay buffer only while a
+game runs, while a game runs). That is why the OBS that comes
 with reel runs under a name of reel's own, `reel-capture.exe` on Windows
 and `reel-capture` on Linux: Discord does not take it for OBS.
 
