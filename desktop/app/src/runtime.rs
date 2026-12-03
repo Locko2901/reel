@@ -120,6 +120,9 @@ pub struct Inner {
     pub steam_wake: Option<mpsc::UnboundedSender<()>>,
     /// The listed programs that run, each kept for the grace period after it closed.
     pub runs: reel_desktop_core::programs::Runs,
+    /// The listed program in front in full screen, kept for the grace period after it left full
+    /// screen or closed: a program not sorted yet counts as a game until then.
+    pub fulls: reel_desktop_core::programs::Runs,
     /// The running check has looked once: what ran before reel started starts no recording.
     pub runs_looked: bool,
     /// Why the rules for games keep the replay buffer off; None while they let it run.
@@ -566,6 +569,7 @@ impl Runtime {
             steam: crate::games::SteamSeen::default(),
             steam_wake: None,
             runs: reel_desktop_core::programs::Runs::default(),
+            fulls: reel_desktop_core::programs::Runs::default(),
             runs_looked: false,
             buffer_held: None,
             stop_with: Vec::new(),

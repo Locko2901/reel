@@ -265,8 +265,22 @@ pub fn resolve(class: Class, own: &OwnSettings, every: &Every) -> Resolved {
 #[derive(Debug, Clone, Copy)]
 pub struct Running<'a> {
     pub entry: &'a Entry,
-    /// It is in front, in full screen.
+    /// It is in front in full screen, or left full screen within the grace period.
     pub fullscreen: bool,
+}
+
+/// The programs of the list that run, those within their grace period too, sorted by id; each
+/// in full screen while `fulls` counts it so.
+pub fn running<'a>(list: &'a Programs, runs: &Runs, fulls: &Runs) -> Vec<Running<'a>> {
+    let mut ids: Vec<&String> = runs.ids().collect();
+    ids.sort();
+    ids.into_iter()
+        .filter_map(|id| list.get(id))
+        .map(|entry| Running {
+            entry,
+            fullscreen: fulls.contains(&entry.id),
+        })
+        .collect()
 }
 
 /// Whether the replay buffer runs: always, unless a running program stops it; only while a game
@@ -323,7 +337,8 @@ pub fn buffer_stopper<'a>(every: &Every, running: &[Running<'a>]) -> Option<&'a 
 }
 
 /// The programs of the list that run, each one kept for the grace period after it closed: a
-/// game that closes and starts again within it counts as still running.
+/// game that closes and starts again within it counts as still running. The same for the
+/// program in front in full screen, kept for the grace period after it left full screen.
 #[derive(Debug, Default, Clone)]
 pub struct Runs {
     seen: HashMap<String, Run>,
@@ -452,19 +467,22 @@ pub struct Ending {
     pub at: Instant,
     /// The program that closed whose grace period ends then.
     pub id: String,
+    /// It left full screen and runs on: a program not sorted yet counts as a game only there.
+    pub left_fullscreen: bool,
     /// A session recording stops.
     pub recording: bool,
     pub buffer: Option<Turn>,
 }
 
-/// The next change a grace period makes: the replay buffer once the programs that closed no
-/// longer count, when the rules for games decide it (`buffer`), and a session recording once
-/// every program it stops with (`stops_with`, while one runs) closed. `running` holds the
-/// programs counted now, those within their grace period too. None while a program that keeps
-/// things as they are runs, and with no grace period.
+/// The next change a grace period makes: the replay buffer once the programs that closed, or
+/// left full screen (`fulls`), no longer count, when the rules for games decide it (`buffer`),
+/// and a session recording once every program it stops with (`stops_with`, while one runs)
+/// closed. `running` holds the programs counted now, those within their grace period too. None
+/// while a program that keeps things as they are runs, and with no grace period.
 pub fn ending(
     every: &Every,
     runs: &Runs,
+    fulls: &Runs,
     running: &[Running],
     buffer: bool,
     stops_with: Option<&[String]>,
@@ -474,24 +492,44 @@ pub fn ending(
         return None;
     }
     let end = |id: &str| runs.ends(id, grace);
+    let full_end = |r: &Running| {
+        if r.fullscreen {
+            fulls.ends(&r.entry.id, grace)
+        } else {
+            None
+        }
+    };
     let mut out: Option<Ending> = None;
     if buffer {
         let now = buffer_runs(every, running);
-        let mut ends: Vec<(Instant, &str)> = running
+        // a close sorts before leaving full screen at the same moment: one that closed in full
+        // screen closed
+        let mut ends: Vec<(Instant, bool, &str)> = running
             .iter()
-            .filter_map(|r| end(&r.entry.id).map(|t| (t, r.entry.id.as_str())))
+            .flat_map(|r| {
+                let id = r.entry.id.as_str();
+                [
+                    end(id).map(|t| (t, false, id)),
+                    full_end(r).map(|t| (t, true, id)),
+                ]
+            })
+            .flatten()
             .collect();
         ends.sort();
-        for &(t, id) in &ends {
+        for &(t, left_fullscreen, id) in &ends {
             let left: Vec<Running> = running
                 .iter()
                 .filter(|r| end(&r.entry.id).is_none_or(|e| e > t))
-                .copied()
+                .map(|r| Running {
+                    entry: r.entry,
+                    fullscreen: r.fullscreen && full_end(r).is_none_or(|e| e > t),
+                })
                 .collect();
             if buffer_runs(every, &left) != now {
                 out = Some(Ending {
                     at: t,
                     id: id.to_string(),
+                    left_fullscreen,
                     recording: false,
                     buffer: Some(if now { Turn::Stops } else { Turn::Starts }),
                 });
@@ -518,6 +556,7 @@ pub fn ending(
                 out = Some(Ending {
                     at: t,
                     id: id.clone(),
+                    left_fullscreen: false,
                     recording: true,
                     buffer: None,
                 })
@@ -1203,11 +1242,12 @@ mod tests {
         };
         let games = every(false, false, true, false);
         let always = Every::default();
+        let no_full = Runs::default();
         let mut r = Runs::default();
         r.look(&ids(&["hollow"]), s(0), grace);
         let with = ids(&["hollow"]);
         assert_eq!(
-            ending(&games, &r, &running(&r), true, Some(&with), grace),
+            ending(&games, &r, &no_full, &running(&r), true, Some(&with), grace),
             None,
             "while it runs nothing counts down"
         );
@@ -1216,10 +1256,11 @@ mod tests {
         // it closes: the countdown starts
         r.look(&[], s(6), grace);
         assert_eq!(
-            ending(&games, &r, &running(&r), true, None, grace),
+            ending(&games, &r, &no_full, &running(&r), true, None, grace),
             Some(Ending {
                 at: s(66),
                 id: "hollow".into(),
+                left_fullscreen: false,
                 recording: false,
                 buffer: Some(Turn::Stops),
             }),
@@ -1231,17 +1272,17 @@ mod tests {
             "the running check looks then"
         );
         assert_eq!(
-            ending(&always, &r, &running(&r), true, None, grace),
+            ending(&always, &r, &no_full, &running(&r), true, None, grace),
             None,
             "always: the buffer goes on"
         );
         assert_eq!(
-            ending(&games, &r, &running(&r), false, None, grace),
+            ending(&games, &r, &no_full, &running(&r), false, None, grace),
             None,
             "clips paused: the rules for games do not decide the buffer"
         );
         assert_eq!(
-            ending(&games, &r, &running(&r), true, Some(&with), grace).map(|e| (
+            ending(&games, &r, &no_full, &running(&r), true, Some(&with), grace).map(|e| (
                 e.at,
                 e.recording,
                 e.buffer
@@ -1250,8 +1291,16 @@ mod tests {
             "a recording that stops with it ends with the buffer: one countdown"
         );
         assert_eq!(
-            ending(&always, &r, &running(&r), true, Some(&with), grace)
-                .map(|e| (e.recording, e.buffer)),
+            ending(
+                &always,
+                &r,
+                &no_full,
+                &running(&r),
+                true,
+                Some(&with),
+                grace
+            )
+            .map(|e| (e.recording, e.buffer)),
             Some((true, None)),
             "the recording alone"
         );
@@ -1259,7 +1308,7 @@ mod tests {
         // back within the grace period: no countdown
         r.look(&ids(&["hollow"]), s(40), grace);
         assert_eq!(
-            ending(&games, &r, &running(&r), true, Some(&with), grace),
+            ending(&games, &r, &no_full, &running(&r), true, Some(&with), grace),
             None,
             "back: as before it closed"
         );
@@ -1270,13 +1319,13 @@ mod tests {
         r.look(&ids(&["ember"]), s(50), grace);
         let both = ids(&["hollow", "ember"]);
         assert_eq!(
-            ending(&games, &r, &running(&r), true, Some(&both), grace),
+            ending(&games, &r, &no_full, &running(&r), true, Some(&both), grace),
             None,
             "another game keeps the buffer and the recording"
         );
         r.look(&[], s(80), grace);
         assert_eq!(
-            ending(&games, &r, &running(&r), true, Some(&both), grace).map(|e| (
+            ending(&games, &r, &no_full, &running(&r), true, Some(&both), grace).map(|e| (
                 e.at,
                 e.id,
                 e.recording,
@@ -1291,16 +1340,228 @@ mod tests {
         r.look(&[], s(103), grace);
         assert!(!r.contains("hollow"));
         assert_eq!(
-            ending(&games, &r, &running(&r), true, Some(&both), grace).map(|e| e.at),
+            ending(&games, &r, &no_full, &running(&r), true, Some(&both), grace).map(|e| e.at),
             Some(s(140))
         );
         assert_eq!(r.look(&[], s(140), grace).closed, ids(&["ember"]));
         assert_eq!(
-            ending(&games, &r, &running(&r), true, Some(&both), grace),
+            ending(&games, &r, &no_full, &running(&r), true, Some(&both), grace),
             None,
             "over: nothing left to count down"
         );
         assert_eq!(r.next_end(grace), None);
+    }
+
+    fn not_sorted(id: &str) -> Entry {
+        let mut e = entry(&format!("/g/{id}"), Class::NotSorted);
+        e.id = id.into();
+        e
+    }
+
+    #[test]
+    fn a_program_not_sorted_yet_keeps_the_buffer_for_the_grace_period_after_it_left_full_screen() {
+        let grace = Duration::from_secs(60);
+        let t0 = Instant::now();
+        let s = |n: u64| t0 + Duration::from_secs(n);
+        let ids = |v: &[&str]| v.iter().map(|x| x.to_string()).collect::<Vec<_>>();
+        let mut list = Programs::default();
+        list.add(not_sorted("quarry")).unwrap();
+        let games = every(false, false, true, false);
+        let (mut r, mut f) = (Runs::default(), Runs::default());
+        let counted = |r: &Runs, f: &Runs| {
+            let now = running(&list, r, f);
+            (buffer_runs(&games, &now), obs_needed(&games, &now))
+        };
+        let end = |r: &Runs, f: &Runs| {
+            ending(&games, r, f, &running(&list, r, f), true, None, grace)
+                .map(|e| (e.at, e.id, e.left_fullscreen, e.buffer))
+        };
+        let q = ids(&["quarry"]);
+        r.look(&q, s(0), grace);
+        f.look(&q, s(0), grace);
+        assert_eq!(counted(&r, &f), (true, true), "in full screen: a game");
+        assert_eq!(end(&r, &f), None);
+
+        // it leaves full screen: it counts on, and the countdown says so
+        r.look(&q, s(10), grace);
+        assert_eq!(f.look(&[], s(10), grace).closing, q);
+        assert_eq!(counted(&r, &f), (true, true), "within the grace period");
+        assert_eq!(
+            end(&r, &f),
+            Some((s(70), "quarry".into(), true, Some(Turn::Stops)))
+        );
+        assert_eq!(
+            f.next_end(grace),
+            Some(s(70)),
+            "the running check looks then"
+        );
+
+        // back in full screen within it: the same run, nothing counts down
+        r.look(&q, s(40), grace);
+        assert_eq!(f.look(&q, s(40), grace).back, q);
+        assert_eq!(counted(&r, &f), (true, true));
+        assert_eq!(end(&r, &f), None);
+
+        // out again and it stays out: the buffer stops and OBS closes after the grace period
+        r.look(&q, s(50), grace);
+        f.look(&[], s(50), grace);
+        r.look(&q, s(109), grace);
+        f.look(&[], s(109), grace);
+        assert_eq!(counted(&r, &f), (true, true), "a second before its end");
+        r.look(&q, s(110), grace);
+        assert_eq!(f.look(&[], s(110), grace).closed, q);
+        assert_eq!(counted(&r, &f), (false, false), "the grace period is over");
+        assert_eq!(end(&r, &f), None, "nothing left to count down");
+
+        // it closes in full screen: the same grace, named as a close
+        f.look(&q, s(200), grace);
+        r.look(&[], s(210), grace);
+        f.look(&[], s(210), grace);
+        assert_eq!(counted(&r, &f), (true, true));
+        assert_eq!(
+            end(&r, &f),
+            Some((s(270), "quarry".into(), false, Some(Turn::Stops))),
+            "closed in full screen: it closed"
+        );
+        r.look(&[], s(270), grace);
+        f.look(&[], s(270), grace);
+        assert_eq!(counted(&r, &f), (false, false));
+
+        // out of full screen first, then closed: it stopped counting when it left full screen
+        r.look(&q, s(300), grace);
+        f.look(&q, s(300), grace);
+        r.look(&q, s(310), grace);
+        f.look(&[], s(310), grace);
+        r.look(&[], s(330), grace);
+        f.look(&[], s(330), grace);
+        assert_eq!(
+            end(&r, &f),
+            Some((s(370), "quarry".into(), true, Some(Turn::Stops)))
+        );
+        r.look(&[], s(370), grace);
+        f.look(&[], s(370), grace);
+        assert!(r.contains("quarry"), "its own close is 20 s later");
+        assert_eq!(counted(&r, &f), (false, false));
+
+        // always, an own Off: as before
+        let always = Every::default();
+        r.look(&q, s(400), grace);
+        f.look(&q, s(400), grace);
+        f.look(&[], s(410), grace);
+        let now = running(&list, &r, &f);
+        assert!(buffer_runs(&always, &now) && obs_needed(&always, &now));
+        assert_eq!(
+            ending(&always, &r, &f, &now, true, None, grace),
+            None,
+            "always: the buffer runs on, nothing to count down"
+        );
+        let mut off = list.clone();
+        off.get_mut("quarry").unwrap().own.buffer = Own::Off;
+        let now = running(&off, &r, &f);
+        assert!(!buffer_runs(&games, &now) && !obs_needed(&games, &now));
+        assert_eq!(ending(&games, &r, &f, &now, true, None, grace), None);
+    }
+
+    #[test]
+    fn several_programs_in_and_out_of_full_screen() {
+        let grace = Duration::from_secs(60);
+        let t0 = Instant::now();
+        let s = |n: u64| t0 + Duration::from_secs(n);
+        let ids = |v: &[&str]| v.iter().map(|x| x.to_string()).collect::<Vec<_>>();
+        let mut list = Programs::default();
+        list.add(not_sorted("quarry")).unwrap();
+        list.add(not_sorted("tidal")).unwrap();
+        list.add(named("ember")).unwrap();
+        let mut held = named("heavy");
+        held.own.buffer = Own::Off;
+        list.add(held).unwrap();
+        let games = every(false, false, true, false);
+        let (mut r, mut f) = (Runs::default(), Runs::default());
+        let counted = |r: &Runs, f: &Runs| {
+            let now = running(&list, r, f);
+            (buffer_runs(&games, &now), obs_needed(&games, &now))
+        };
+        let end = |r: &Runs, f: &Runs, with: Option<&[String]>| {
+            ending(&games, r, f, &running(&list, r, f), true, with, grace)
+                .map(|e| (e.at, e.id, e.left_fullscreen, e.recording))
+        };
+        let both = ids(&["quarry", "tidal"]);
+        r.look(&both, s(0), grace);
+        f.look(&ids(&["quarry"]), s(0), grace);
+        // alt+tab from one to the other, both in full screen
+        r.look(&both, s(10), grace);
+        f.look(&ids(&["tidal"]), s(10), grace);
+        assert_eq!(counted(&r, &f), (true, true));
+        assert_eq!(end(&r, &f, None), None, "the other one has the screen");
+        // then out of both: the last to leave sets the end
+        r.look(&both, s(20), grace);
+        f.look(&[], s(20), grace);
+        assert_eq!(
+            end(&r, &f, None),
+            Some((s(80), "tidal".into(), true, false))
+        );
+        r.look(&both, s(70), grace);
+        f.look(&[], s(70), grace);
+        assert!(!f.contains("quarry") && f.contains("tidal"));
+        assert_eq!(
+            counted(&r, &f),
+            (true, true),
+            "the second one's grace runs on"
+        );
+        r.look(&both, s(80), grace);
+        f.look(&[], s(80), grace);
+        assert_eq!(counted(&r, &f), (false, false), "the last one's is over");
+
+        // with a game: nothing stops while the game runs; its close ends it
+        let all = ids(&["ember", "quarry", "tidal"]);
+        r.look(&all, s(100), grace);
+        f.look(&ids(&["quarry"]), s(100), grace);
+        r.look(&all, s(110), grace);
+        f.look(&[], s(110), grace);
+        assert_eq!(end(&r, &f, None), None, "the game keeps the buffer");
+        r.look(&both, s(130), grace);
+        f.look(&[], s(130), grace);
+        assert_eq!(
+            end(&r, &f, None),
+            Some((s(190), "ember".into(), false, false)),
+            "the game's close is the later end"
+        );
+        r.look(&both, s(170), grace);
+        f.look(&[], s(170), grace);
+        assert_eq!(counted(&r, &f), (true, true), "the game's grace runs on");
+        r.look(&both, s(190), grace);
+        f.look(&[], s(190), grace);
+        assert_eq!(counted(&r, &f), (false, false));
+
+        // a recording's last game closes as the other leaves full screen: named after the close
+        let with = ids(&["ember"]);
+        r.look(&all, s(300), grace);
+        f.look(&ids(&["quarry"]), s(300), grace);
+        r.look(&both, s(310), grace);
+        f.look(&[], s(310), grace);
+        assert_eq!(
+            end(&r, &f, Some(&with)),
+            Some((s(370), "ember".into(), false, true))
+        );
+
+        // an Off wins in and out of full screen
+        let held = ids(&["heavy", "quarry"]);
+        let mut r = Runs::default();
+        let mut f = Runs::default();
+        r.look(&held, s(400), grace);
+        f.look(&ids(&["quarry"]), s(400), grace);
+        assert_eq!(
+            counted(&r, &f),
+            (false, true),
+            "OBS runs, the buffer held off"
+        );
+        f.look(&[], s(410), grace);
+        assert_eq!(counted(&r, &f), (false, true));
+        assert_eq!(
+            end(&r, &f, None),
+            None,
+            "it stays off: nothing to count down"
+        );
     }
 
     #[test]
@@ -1321,27 +1582,37 @@ mod tests {
         };
         let games = every(false, false, true, false);
         let always = Every::default();
+        let no_full = Runs::default();
         let mut r = Runs::default();
         r.look(&ids(&["heavy"]), s(0), grace);
         r.look(&[], s(3), grace);
         assert_eq!(
-            ending(&always, &r, &running(&r), true, None, grace).map(|e| (e.at, e.buffer)),
+            ending(&always, &r, &no_full, &running(&r), true, None, grace)
+                .map(|e| (e.at, e.buffer)),
             Some((s(63), Some(Turn::Starts))),
             "always: it runs again"
         );
         assert_eq!(
-            ending(&games, &r, &running(&r), true, None, grace),
+            ending(&games, &r, &no_full, &running(&r), true, None, grace),
             None,
             "only while a game runs, and none does: it stays off, nothing to count down"
         );
         r.look(&ids(&["hollow"]), s(10), grace);
         assert_eq!(
-            ending(&games, &r, &running(&r), true, None, grace).map(|e| (e.id, e.buffer)),
+            ending(&games, &r, &no_full, &running(&r), true, None, grace).map(|e| (e.id, e.buffer)),
             Some(("heavy".into(), Some(Turn::Starts))),
             "with another game it runs again"
         );
         assert_eq!(
-            ending(&always, &r, &running(&r), true, None, Duration::ZERO),
+            ending(
+                &always,
+                &r,
+                &no_full,
+                &running(&r),
+                true,
+                None,
+                Duration::ZERO
+            ),
             None,
             "no grace period, no countdown"
         );
