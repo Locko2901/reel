@@ -21,7 +21,16 @@ html.in-sheet.sheet-opens body { animation: reel-sheet-up 160ms cubic-bezier(0.2
 #reel-sheet-dim > i { position: absolute; box-sizing: border-box; margin: -1px 0 0 -1px; border: 1px solid #36303f; background: var(--bg, #0d0b10); box-shadow: 0 32px 90px rgba(0, 0, 0, 0.6), 0 2px 8px rgba(0, 0, 0, 0.4); }
 #reel-sheet-dim.full > i { margin: 0; border: 0; box-shadow: none; }
 @keyframes reel-sheet-dim { from { opacity: 0; } }
-@media (prefers-reduced-motion: reduce) { #reel-sheet-dim, html.in-sheet.sheet-opens body { animation: none; } }`;
+@media (prefers-reduced-motion: reduce) { #reel-sheet-dim, html.in-sheet.sheet-opens body { animation: none; } }
+html.arrives[data-wait] { visibility: visible; color-scheme: dark; animation: none; }
+html.arrives[data-wait] body { background: var(--bg); animation: none; }
+html.arrives[data-wait] footer.appbar[hidden] { display: flex !important; }`;
+
+// The library's page reached from the page the window waited on (shell::arriving): drawn at
+// once, the bar's place kept, as the waiting page's shapes filling in, not hidden until its
+// script has drawn the bar. The mark goes before the page's own script sees the address.
+const arrives = !SHEET && location.hash === ARRIVES;
+if (arrives) history.replaceState(history.state, '', location.pathname + location.search);
 
 const call = (cmd, args) => window.__TAURI__?.core?.invoke(cmd, args).catch(() => {});
 
@@ -56,6 +65,7 @@ const start = () => {
   const d = document.documentElement;
   if (!d) return false;
   if (SHEET) d.classList.add('in-sheet');
+  if (arrives) d.classList.add('arrives');
   const style = document.createElement('style');
   style.dataset.sheet = '';
   style.textContent = CSS;
