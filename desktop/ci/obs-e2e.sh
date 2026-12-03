@@ -610,6 +610,7 @@ ok "the app stopped OBS, did not start it again as after a crash, and quit"
 trap - EXIT
 
 REEL_E2E_DIR="$ROOT" bash "$HERE/obs-encoders.sh" || fail "the encoders"
+REEL_E2E_DIR="$ROOT" REEL_E2E_MAIN_PID="$MAIN_PID" bash "$HERE/obs-on-demand.sh" || fail "reel's OBS while a game runs"
 
 say "the user's OBS ran beside reel's all along, its settings the same to the byte"
 main_alive || fail "the user's OBS stopped"
