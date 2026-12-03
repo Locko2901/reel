@@ -74,9 +74,10 @@ export function applyShape(shape, baseUrl) {
   else { el.textContent = ''; el.className = 'count'; el.title = ''; }
 }
 
-// The server's stylesheet replaces the app's copy once loaded; the copy's fonts stay, as the
-// server sends its fonts to its own pages alone, and so does assets/tips.css, the copy's tips
-// block on its own, as a server older than the tips has none.
+// The server's stylesheet replaces the app's copy once loaded, in the copy's place: the copy's
+// blocks on their own follow it and stay. assets/fonts.css keeps the app's type, as an older
+// server sends its fonts to its own pages alone; assets/tips.css and assets/nav.css the tips and
+// the nav, as a server older than them has none.
 function followServer() {
   const own = document.querySelector('link[rel="stylesheet"][href="assets/reel.css"]');
   let link = document.querySelector('link[data-server-css]');
@@ -84,20 +85,15 @@ function followServer() {
   const href = base ? `${base}/assets/reel.css` : '';
   if (link && link.getAttribute('href') === href) return;
   if (link) link.remove();
-  document.querySelector('style[data-own-fonts]')?.remove();
   own.disabled = false;
   if (!href) return;
   link = document.createElement('link');
   link.rel = 'stylesheet';
   link.dataset.serverCss = '';
-  const fonts = document.createElement('style');
-  fonts.dataset.ownFonts = '';
-  fonts.textContent = [...own.sheet.cssRules].filter((r) => r instanceof CSSFontFaceRule)
-    .map((r) => r.cssText.replace(/url\("?([^")]+)"?\)/g, (m, u) => `url("${new URL(u, own.href)}")`)).join('\n');
   link.addEventListener('load', () => { own.disabled = true; });
-  link.addEventListener('error', () => { link.remove(); fonts.remove(); });
+  link.addEventListener('error', () => link.remove());
   link.href = href;
-  own.after(link, fonts);
+  own.after(link);
 }
 
 const showSettings = (section) => invoke('view_show', { view: 'settings', section }).catch(err => toast(String(err.message || err), 'err'));

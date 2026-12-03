@@ -270,12 +270,12 @@ pub fn view(standalone: bool, ffmpeg: Option<&str>) -> AboutView {
     credits.push(AboutRow {
         links: vec![link(
             "Licence",
-            "Licence of the Geist fonts, the SIL Open Font License",
-            at_tag("web/assets/fonts/LICENSE-geist"),
+            "Licence of the Atkinson Hyperlegible fonts, the SIL Open Font License",
+            at_tag("web/assets/fonts/LICENSE-atkinson-hyperlegible"),
         )],
         ..row(
-            "Geist and Geist Mono",
-            "the pages' type, copyright 2024 The Geist Project Authors; SIL Open Font License 1.1",
+            "Atkinson Hyperlegible Next and Mono",
+            "the pages' type, copyright 2020-2024 The Atkinson Hyperlegible Next Project Authors and The Atkinson Hyperlegible Mono Project Authors; SIL Open Font License 1.1",
         )
     });
     let crates = match licences::crate_count() {

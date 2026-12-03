@@ -53,7 +53,7 @@ in the browser. The app carries the same page in its install folder, `licences.h
 - **WebKitGTK, GTK and GStreamer**, the app's window on Linux, and **Microsoft Edge WebView2**,
   the app's window on Windows. In the app's standalone mode the page lists the one of this PC's
   system.
-- **Geist and Geist Mono**, the pages' type: SIL Open Font License 1.1.
+- **Atkinson Hyperlegible Next and Mono**, the pages' type: SIL Open Font License 1.1.
 - **Rust crates**, the libraries the server and the app are built from, each under its own
   licence: **The list** opens the licence page too, which names every one with its licence's
   text.

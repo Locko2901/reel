@@ -138,11 +138,12 @@ const ui = join(root, 'desktop/ui'), assets = join(root, 'web/assets');
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.woff2': 'font/woff2', '.svg': 'image/svg+xml', '.png': 'image/png' };
 const server = createServer((req, res) => {
   const want = decodeURIComponent(req.url.split('?')[0]);
-  if (want === '/assets/tips.css') {
-    // what build.rs writes into the app's assets: reel.css's tips block
+  const block = /^\/assets\/(fonts|tips|nav)\.css$/.exec(want)?.[1];
+  if (block) {
+    // what build.rs writes into the app's assets: that block of reel.css
     const css = readFileSync(join(assets, 'reel.css'), 'utf8');
     res.writeHead(200, { 'content-type': 'text/css' });
-    res.end(css.slice(css.indexOf('/* tips:'), css.indexOf('/* tips end */')));
+    res.end(css.slice(css.indexOf(`/* ${block}:`), css.indexOf(`/* ${block} end */`)));
     return;
   }
   const file =want.startsWith('/assets/') ? resolve(assets, `.${want.slice('/assets'.length)}`) : resolve(ui, `.${want}`);

@@ -20,6 +20,7 @@ theme:
     - toc.follow
 
 extra_css:
+  - assets/fonts.css
   - assets/site.css
 
 hooks:

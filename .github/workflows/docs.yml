@@ -9,6 +9,7 @@ on:
       - "ci/docs/**"
       - "deploy/docker-compose.yml"
       - "web/assets/fonts/**"
+      - "web/assets/reel.css"
       - "web/assets/icon.svg"
       - ".github/workflows/docs.yml"
   pull_request:
