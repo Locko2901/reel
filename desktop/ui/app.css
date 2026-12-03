@@ -15,6 +15,28 @@ td.acts button { margin-left: 4px; }
 .panel.offline { width: min(640px, 100%); }
 .offline-words { font-size: var(--fs-l); margin: 0 0 8px; }
 .offline-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+/* While reel on this PC starts, the page is the library's layout as quiet shapes: its head, its
+   grid and cards in the library's own classes, so they sit where the library's will. */
+.bone { display: inline-block; height: 9px; vertical-align: middle; background: var(--raised); }
+#user-btn.bone { height: var(--ctl); border-color: transparent; border-radius: 0; background: var(--raised); color: transparent; pointer-events: none; }
+/* the library's own tools, their words and icons unseen: each as wide as the library's */
+.start-head .tools { pointer-events: none; }
+.start-head .tools :is(button, .btn, select) { color: transparent; background: var(--raised); border-color: transparent; border-radius: 0; }
+.start-head .tools :is(.disk button.quiet, .sort-word) { color: transparent; background: linear-gradient(var(--raised), var(--raised)) center / 100% 9px no-repeat; }
+.start-head .tools svg { visibility: hidden; }
+.start-line { display: block; height: var(--ctl-s); line-height: var(--ctl-s); padding: 0 2px; color: var(--text-2); white-space: nowrap; visibility: hidden; animation: start-line 0s 3s forwards; }
+@keyframes start-line { to { visibility: visible; } }
+html.stuck .start-line { animation: none; }
+.grid.start-grid { margin-top: 0; }
+.start-grid .poster { border-radius: 0; }
+.start-grid .card-title, .start-grid .card-meta { padding-right: 64px; }
+.start-grid .card-meta > span { flex: 1 1 auto; }
+.start-grid .card-meta .bone { height: 7px; }
+.start-grid .day .bone { width: 40px; height: 7px; }
+html.starting .panel.offline { margin-bottom: var(--gap-head); }
+html.starting:not(.stuck) :is(.start-grid, .start-head .tools, #user-btn.bone) { animation: bones 2.4s ease-in-out infinite; }
+@keyframes bones { 50% { opacity: 0.55; } }
+@media (prefers-reduced-motion: reduce) { html.starting :is(.start-grid, .start-head .tools, #user-btn.bone) { animation: none; } }
 button.hotkey { min-width: 220px; justify-content: flex-start; gap: 4px; }
 button.hotkey.listening { border-color: var(--accent); }
 button.hotkey .unset { color: var(--text-3); }
