@@ -80,7 +80,7 @@ A program's page shows its class as four cards; one click sorts it.
 | | Game | Not a game | Not sorted yet | Ignored |
 |---|---|---|---|---|
 | Clips saved in front of it take its name | yes | yes | yes | no |
-| The replay buffer, when it runs only while a game runs | runs while it runs | not started by it | runs while it has the whole screen | as if it were not there |
+| The replay buffer, when it runs only while a game runs | runs while it runs | not started by it | runs while it has the whole screen and for the grace period after | as if it were not there |
 | Records by itself, when every game does | yes | no | no | no |
 | Stops the session recording when it closes | yes | no | no | no |
 | The waits, when they are on | while it is in front | never | while it has the whole screen | never |
@@ -89,7 +89,8 @@ A program's page shows its class as four cards; one click sorts it.
 - **Game**: counts as a game.
 - **Not a game**: a full screen tool, a player, a VM.
 - **Not sorted yet**: new in the list, and acting as before there was a list: in full screen it
-  counts as a game for the waits, when they are on.
+  counts as a game for the replay buffer, which keeps counting it for the grace period after it
+  leaves full screen, and for the waits, when they are on.
 - **Ignored**: as if it were not there: no clip takes its name, nothing waits for it, and it does
   not come back as Not sorted yet.
 
@@ -150,10 +151,10 @@ What starts it, each time on its own files, with every change made in the meanti
 
 - **A game**, or on Windows a program not sorted yet while it has the whole screen: OBS starts
   as the running check sees it, with its replay buffer from its start, and closes once the last
-  game closed and the grace period passed. OBS's own start comes before the buffer's: in reel's
-  checks on Linux the buffer ran about half a second after the running check saw the game,
-  where an OBS that ran already took a tenth of a second; a game spends those first seconds
-  loading.
+  game closed, or left full screen, and the grace period passed. OBS's own start comes before
+  the buffer's: in reel's checks on Linux the buffer ran about half a second after the running
+  check saw the game, where an OBS that ran already took a tenth of a second; a game spends those
+  first seconds loading.
 - **Record a session** (the window, the tray, its hotkey, a game that records by itself): OBS
   starts, then the recording, and with no game it closes once the recording stopped and its file
   is in.
@@ -204,15 +205,25 @@ settings that restarts it. The recording goes on as one, and a buffer that runs 
 game runs stays. The Log says `game: Ember Pass closed; the session recording stops in 60 s
 unless it starts again`.
 
+On Windows a program not sorted yet counts as a game while it has the whole screen, and leaving
+full screen counts as its close: alt+tab out of it and back within the grace period, and the
+replay buffer and reel's OBS go on as they were, so a clip saved then holds the time before the
+alt+tab too. The Log says `game: Quarry Kings left full screen; it counts as a game for 60 s more
+unless it has the whole screen again`. The waits follow the screen at once: they end as soon as
+it leaves full screen.
+
 While it runs, the window's bar counts down to what its end changes, in place of the game's
 name: **ready**, then **buffer stops in 0:45** (a buffer that runs only while a game runs);
 **recording**, then **stops in 0:45** (a recording that stops with its game, and with it the
 buffer when both end together); **no replay buffer**, then **back in 0:45** (a game whose own Off
 kept the buffer off). Its menu's sentence says which game closed: `Ember Pass closed: the
 session recording stops in 0:45; if Ember Pass starts again before then, it goes on.` The tray
-has a line with the time it ends, `Ember Pass closed: the recording stops at 21:14:05`. A game
-that starts again within it takes the countdown away, and at its end the recording or the
-buffer stops right then.
+has a line with the time it ends, `Ember Pass closed: the recording stops at 21:14:05`. A
+program not sorted yet that left full screen says so: `Quarry Kings left full screen: the replay
+buffer stops and OBS closes in 0:45; if it goes full screen again or a game starts, both go on.`,
+in the tray `Quarry Kings left full screen: the buffer stops and OBS closes at 21:14:05`. A game
+that starts again within it, or that program back in full screen, takes the countdown away, and
+at its end the recording or the buffer stops right then.
 
 ### When a clip cannot be saved
 

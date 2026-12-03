@@ -90,7 +90,9 @@ For every game.
 as still running: a launcher that restarts the game, a crash and a quick start again, a change of
 graphics settings that restarts it. A session recording goes on as one, and a replay buffer that
 runs only while a game runs stays. Once it has passed, what the game started stops. With 0, that
-happens as soon as the game closes.
+happens as soon as the game closes. On Windows a program not sorted yet that leaves full screen
+gets the same time: back in full screen within it, the replay buffer and reel's OBS go on as they
+were.
 
 While it runs, the window's bar counts down to what its end stops, and **Show on Discord** keeps the
 card until then. [The grace period](../games-and-apps.md#the-grace-period).
@@ -167,7 +169,8 @@ What the program is, as four cards; one click sorts it.
   name, but nothing waits for it, and neither the replay buffer nor a recording starts or stops with
   it.
 - **Not sorted yet**: new in the list, until sorted. On Windows, in full screen it counts as a game
-  for the waits and the replay buffer. It never starts a recording.
+  for the waits and the replay buffer, the buffer also for the grace period after it leaves full
+  screen. It never starts a recording.
 - **Ignored**: as if it were not there. No clip takes its name, nothing starts or waits for it, and
   it does not come into the list again.
 
