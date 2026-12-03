@@ -180,6 +180,16 @@ pub struct Inner {
     /// The OBS that came with the app, and its supervisor once the app runs it.
     pub bundled: Option<reel_desktop_core::bundled::Bundled>,
     pub obs_box: Option<crate::obsbox::ObsBox>,
+    /// What needs reel's OBS, as its supervisor was last told; None while nothing does.
+    pub obs_need: Option<crate::obsbox::Need>,
+    /// Hide OBS reads what OBS has: it runs until then.
+    pub obs_reading: bool,
+    /// A page shows OBS's meters and lists until then: OBS runs for it.
+    pub obs_page_until: Option<std::time::Instant>,
+    /// The page asked for the meters: they are turned on again as OBS answers.
+    pub obs_meters: bool,
+    /// The setup tries encoders in OBS: OBS runs for the tries.
+    pub obs_trying: bool,
     /// Why the task for games that run as administrator was not made or removed.
     pub obs_task_problem: Option<String>,
     /// Whether the bundled OBS offers NVIDIA's noise removal (its filter kind registered).
@@ -282,6 +292,12 @@ impl Wanted {
         self.0.take()
     }
 }
+
+/// How long reel's OBS runs for a page that showed its meters, from its last ask: the page asks
+/// every 20 s while it shows them.
+const PAGE_HOLD: Duration = Duration::from_secs(60);
+/// How long it runs on once the page turned them off: a page left and come back to finds it.
+const PAGE_LINGER: Duration = Duration::from_secs(20);
 
 /// How long a page gets to announce itself after a navigation before the app probes.
 const LIFE_WAIT: Duration = Duration::from_secs(8);
@@ -581,6 +597,11 @@ impl Runtime {
             shape: None,
             bundled: detect_bundled(&app),
             obs_box: None,
+            obs_need: None,
+            obs_reading: false,
+            obs_page_until: None,
+            obs_meters: false,
+            obs_trying: false,
             obs_task_problem: None,
             nvidia_noise: None,
             obs_app_audio: None,
@@ -885,7 +906,11 @@ impl Runtime {
         // A copy left is said once nothing runs or waits in the lane, against the setting the
         // last step ended with.
         let left = g.copy_left && self.lane.idle();
-        let held = g.buffer_held.as_ref().map(|h| h.why());
+        let closed = g.obs_box.as_ref().is_some_and(|b| b.line().closed());
+        let held = match &g.buffer_held {
+            Some(_) if closed => Some(crate::status::OBS_CLOSED.to_string()),
+            h => h.as_ref().map(|h| h.why()),
+        };
         let (save, save_share) = crate::status::save_actions(
             g.recording_paused,
             held.as_deref(),
@@ -943,7 +968,13 @@ impl Runtime {
             recording_paused: g.recording_paused,
             session,
             record: Default::default(),
-            obs: g.obs.clone(),
+            obs: match &box_line {
+                Some(l) if l.closed() => ObsLine {
+                    connected: false,
+                    line: format!("reel's OBS, {}", crate::obsbox::CLOSED),
+                },
+                _ => g.obs.clone(),
+            },
             bundled: g.bundled.is_some(),
             obs_box: g.obs_box.as_ref().map(|b| b.line()),
             obs_task_problem: g.obs_task_problem.clone(),
@@ -1011,7 +1042,11 @@ impl Runtime {
             discord_note: {
                 let bundled = g.bundled.as_ref().filter(|_| g.settings.obs.bundled);
                 let own = g.settings.obs.enabled && bundled.is_none();
-                if own || bundled.is_some_and(|b| b.shows_as_obs()) {
+                let games = g.settings.obs.replay_buffer
+                    == reel_desktop_core::settings::ReplayBuffer::Games;
+                if bundled.is_some_and(|b| b.shows_as_obs()) && games {
+                    crate::status::DISCORD_NOTE_GAMES.to_string()
+                } else if own || bundled.is_some_and(|b| b.shows_as_obs()) {
                     crate::status::DISCORD_NOTE.to_string()
                 } else {
                     String::new()
@@ -1119,6 +1154,8 @@ impl Runtime {
     /// Sends the snapshot to the tray and to the app's own page; a server page asks with
     /// `app_status` instead.
     pub fn push_status(&self) {
+        // what changes the status may change what needs reel's OBS
+        self.want_obs();
         self.discord_poke();
         let st = self.status();
         shell::emit_local(&self.app, "status", &st);
@@ -1423,12 +1460,18 @@ impl Runtime {
                 was == new.obs.setup
             };
         if filters_only {
-            // the microphone's filters and the volumes change in the running OBS, no restart
+            // the microphone's filters and the volumes change in the running OBS, no restart; an
+            // OBS closed as nothing needs it has them written at its next start
             if let Some(bx) = self.lock().obs_box.clone() {
                 bx.update(
                     new.obs.setup.clone(),
                     new.clips_dir.clone(),
                     new.hotkeys.save.clone(),
+                    Some((
+                        old.obs.setup.clone(),
+                        old.clips_dir.clone(),
+                        old.hotkeys.save.clone(),
+                    )),
                 );
             }
             let rt = self.clone();
@@ -1940,12 +1983,26 @@ impl Runtime {
                 let rt = self.clone();
                 let told = self.clone();
                 let knows = self.clone();
-                let copy = self.lock().copy.clone();
+                let (copy, need) = {
+                    let mut g = self.lock();
+                    let need = g.obs_need(std::time::Instant::now());
+                    g.obs_need = need;
+                    (g.copy.clone(), need)
+                };
+                match need {
+                    Some(n) => tracing::info!("reel's OBS is needed: {}", n.words()),
+                    None => tracing::info!(
+                        "nothing needs reel's OBS now: it is closed until a game starts"
+                    ),
+                }
                 let bx = crate::obsbox::ObsBox::start(
                     (b, copy),
-                    s.obs.setup.clone(),
-                    s.clips_dir.clone(),
-                    s.hotkeys.save.clone(),
+                    (
+                        s.obs.setup.clone(),
+                        s.clips_dir.clone(),
+                        s.hotkeys.save.clone(),
+                    ),
+                    need.is_some(),
                     move || rt.obs_box_changed(),
                     move |said| told.obs_said(said),
                     move || knows.lock().encoders.clone(),
@@ -2012,7 +2069,31 @@ impl Runtime {
         .await
     }
 
+    /// The page's meters on or off. While a page shows them, and a little after, reel's OBS
+    /// runs though nothing else needs it: the page asks again every 20 s while it shows them,
+    /// and an OBS started for it turns them on as it answers.
     pub async fn obs_meters(&self, on: bool) -> Result<(), String> {
+        let now = std::time::Instant::now();
+        let until = {
+            let mut g = self.lock();
+            g.obs_meters = on;
+            g.obs_page_until = match on {
+                true => Some(now + PAGE_HOLD),
+                false => g.obs_page_until.map(|t| t.min(now + PAGE_LINGER)),
+            };
+            g.obs_page_until.filter(|t| *t > now)
+        };
+        self.want_obs();
+        if let Some(t) = until {
+            let rt = self.clone();
+            tauri::async_runtime::spawn(async move {
+                tokio::time::sleep_until((t + Duration::from_millis(100)).into()).await;
+                rt.want_obs();
+            });
+        }
+        if on && !self.lock().obs.connected {
+            return Ok(());
+        }
         self.obs_command(|reply| ObsCommand::Meters { on, reply })
             .await
     }
@@ -2334,10 +2415,12 @@ impl Runtime {
     pub async fn read_obs(&self) -> Vec<String> {
         let (b, copy, s, restarting) = {
             let g = self.lock();
-            let restarting = g
-                .obs_box
-                .as_ref()
-                .is_some_and(|b| matches!(b.line().state.as_str(), "starting" | "restarting"));
+            let restarting = g.obs_box.as_ref().is_some_and(|b| {
+                matches!(
+                    b.line().state.as_str(),
+                    "starting" | "restarting" | "closing"
+                )
+            });
             (
                 g.bundled.clone(),
                 g.copy.clone(),
@@ -2439,8 +2522,10 @@ impl Runtime {
 
     /// Hides OBS's window if the app showed it, and reads what OBS has.
     pub async fn obs_done(&self) -> Vec<String> {
-        self.show_bundled(false);
-        self.read_obs().await
+        self.hide_to_read();
+        let taken = self.read_obs().await;
+        self.read_done();
+        taken
     }
 
     /// The setup changed by what OBS already has: kept for the next start, OBS left running.
@@ -2458,6 +2543,7 @@ impl Runtime {
                 s.obs.setup.clone(),
                 s.clips_dir.clone(),
                 s.hotkeys.save.clone(),
+                None,
             );
         }
         self.push_status();
@@ -2647,15 +2733,33 @@ impl Runtime {
         }
     }
 
-    /// Open OBS or Hide OBS; once hidden again, what OBS has is read.
+    /// Open OBS or Hide OBS; once hidden again, what OBS has is read. Open OBS starts an OBS
+    /// closed as nothing needed it (its window keeps it running), which closes again once Hide
+    /// OBS read it.
     pub fn show_bundled_and_read(&self, shown: bool) {
-        self.show_bundled(shown);
-        if !shown {
-            let rt = self.clone();
-            tauri::async_runtime::spawn(async move {
-                rt.read_obs().await;
-            });
+        if shown {
+            self.show_bundled(true);
+            return;
         }
+        self.hide_to_read();
+        let rt = self.clone();
+        tauri::async_runtime::spawn(async move {
+            rt.read_obs().await;
+            rt.read_done();
+        });
+    }
+
+    /// Hides OBS's window, OBS kept running until what it has is read.
+    fn hide_to_read(&self) {
+        self.lock().obs_reading = true;
+        self.want_obs();
+        self.show_bundled(false);
+    }
+
+    /// What OBS has is read after Hide OBS: that no longer needs it.
+    fn read_done(&self) {
+        self.lock().obs_reading = false;
+        self.want_obs();
     }
 
     pub fn restart_obs(&self) {
@@ -2903,6 +3007,20 @@ impl Runtime {
     fn obs_connected(&self) {
         let rt = self.clone();
         tauri::async_runtime::spawn(async move {
+            let page = {
+                let g = rt.lock();
+                g.obs_meters
+                    && g.obs_page_until
+                        .is_some_and(|t| t > std::time::Instant::now())
+            };
+            if page {
+                if let Err(e) = rt
+                    .obs_command(|reply| ObsCommand::Meters { on: true, reply })
+                    .await
+                {
+                    tracing::warn!(error = %e, "the meters a page shows");
+                }
+            }
             if rt.bundled_in_use() {
                 rt.read_filter_kinds().await;
                 rt.live_again().await;

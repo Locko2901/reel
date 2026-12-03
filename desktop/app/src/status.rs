@@ -307,6 +307,9 @@ impl Status {
 /// Discord's own words for its switch, in its Streamer Mode settings.
 pub const DISCORD_NOTE: &str = "Discord turns on its Streamer Mode by itself while it sees OBS running, and this OBS runs as long as reel does. To keep Streamer Mode off: in Discord, User Settings, Streamer Mode (in newer versions under Appearance), turn off Automatically Enable/Disable.";
 
+/// The same while reel's OBS runs only while a game runs.
+pub const DISCORD_NOTE_GAMES: &str = "Discord turns on its Streamer Mode by itself while it sees OBS running, and this OBS runs while a game runs. To keep Streamer Mode off: in Discord, User Settings, Streamer Mode (in newer versions under Appearance), turn off Automatically Enable/Disable.";
+
 /// An action the tray and the app's pages offer: whether it can run now, and why not.
 #[derive(Debug, Clone, Serialize, Default, PartialEq)]
 pub struct Action {
@@ -358,6 +361,17 @@ pub fn save_actions(
 }
 
 pub const RECORDING_PAUSED: &str = "clips are paused";
+
+/// Why Save clip cannot run while reel's OBS is closed as nothing needs it.
+pub const OBS_CLOSED: &str = "OBS is closed until a game starts";
+
+/// The bar's sentence while reel's OBS is closed as nothing needs it.
+pub const CLOSED_LINE: &str = "OBS is closed until a game starts, and the replay buffer with it: until then Save clip has nothing to save. A session recording starts OBS by itself.";
+
+/// reel's OBS is closed, or closing, as nothing needs it.
+pub fn closed(box_state: &str) -> bool {
+    matches!(box_state, "closed" | "closing")
+}
 
 /// The app's state and its word while reel's own OBS is in trouble, by the OBS's state.
 pub fn obs_trouble(box_state: &str) -> Option<(&'static str, &'static str)> {
@@ -522,6 +536,13 @@ pub fn obs_row(f: &Facts) -> Row {
     if !f.obs_set_up {
         return row("neutral", "off", "no OBS is set up for reel".into());
     }
+    if f.obs_box.is_some_and(|(state, _)| closed(state)) {
+        return row(
+            "neutral",
+            "closed",
+            "the OBS that came with reel, until a game starts".into(),
+        );
+    }
     if !f.obs_connected {
         return if f.obs_refused && !f.bundled {
             row("warn", "not connected", f.obs_line.to_string())
@@ -668,6 +689,16 @@ fn said_alone(f: &Facts) -> Said {
             "Clips paused: OBS keeps no replay until you resume. A session recording still works."
                 .into(),
             Some(RESUME_CLIPS),
+        );
+    }
+    if f.obs_box.is_some_and(|(state, _)| closed(state)) {
+        return say(
+            "waiting",
+            "neutral",
+            "waiting for a game",
+            none(),
+            CLOSED_LINE.into(),
+            None,
         );
     }
     if f.obs_set_up && !f.obs_connected {
@@ -1306,6 +1337,46 @@ mod tests {
     fn short(f: &Facts) -> (String, String, Option<&'static str>) {
         let s = said(f);
         (s.word, s.detail, s.fix.map(|f| f.act))
+    }
+
+    #[test]
+    fn reels_obs_closed_until_a_game_starts_says_so_in_the_bar_and_its_menu() {
+        let none = crate::detect::Held::NoGame;
+        for state in ["closed", "closing"] {
+            let f = Facts {
+                obs_box: Some((state, crate::obsbox::CLOSED)),
+                bundled: true,
+                obs_connected: false,
+                replay: None,
+                held: Some(&none),
+                ..ready(false)
+            };
+            let s = said(&f);
+            assert_eq!(
+                (s.state, s.tone, s.word.as_str(), s.line.as_str()),
+                ("waiting", "neutral", "waiting for a game", CLOSED_LINE),
+                "{state}: not connecting, not an error"
+            );
+            let r = obs_row(&f);
+            assert_eq!(
+                (r.tone.as_str(), r.word.as_str(), r.line.as_str()),
+                (
+                    "neutral",
+                    "closed",
+                    "the OBS that came with reel, until a game starts"
+                )
+            );
+        }
+        let recording = crate::session::Line {
+            line: "under a minute".into(),
+            ..Default::default()
+        };
+        let f = Facts {
+            obs_box: Some(("closed", crate::obsbox::CLOSED)),
+            session: Some(&recording),
+            ..ready(false)
+        };
+        assert_eq!(said(&f).word, "recording", "what runs comes first");
     }
 
     #[test]

@@ -133,7 +133,8 @@ impl Runtime {
             recording: g.session.is_some(),
             starting: g.session_asked.is_some(),
             obs_set_up: g.settings.obs.enabled || (g.bundled.is_some() && g.settings.obs.bundled),
-            connected: g.obs.connected,
+            // reel's OBS closed as nothing needed it, or on its way up: the start waits for it
+            connected: g.obs.connected || g.obs_box.as_ref().is_some_and(|b| b.line().comes_up()),
             trial: g.encoder_trial.is_some(),
             free: dir.and_then(|d| free_bytes(&d)),
         }
@@ -164,6 +165,15 @@ impl Runtime {
         }
         self.lock().session_asked = Some(Asked { by });
         self.push_status();
+        if let Err(why) = self.obs_answers().await {
+            self.lock().session_asked = None;
+            self.push_status();
+            tracing::warn!(
+                "session recording did not start (asked {}): {why}",
+                by.words()
+            );
+            return Err(why);
+        }
         tracing::info!("session recording: OBS is asked to start, {}", by.words());
         if let Err(e) = self.obs_command(ObsCommand::StartRecord).await {
             self.lock().session_asked = None;
@@ -203,6 +213,36 @@ impl Runtime {
                 );
                 Err(why)
             }
+        }
+    }
+
+    /// Waits for reel's OBS to answer while it comes up, started as something needs it; Err with
+    /// why it did not. Any other OBS is asked at once, and says itself whether it is there.
+    async fn obs_answers(&self) -> Result<(), String> {
+        let end = Instant::now() + crate::encoders::START;
+        let mut said = false;
+        loop {
+            let (connected, line) = {
+                let g = self.lock();
+                (g.obs.connected, g.obs_box.as_ref().map(|b| b.line()))
+            };
+            let Some(line) = line.filter(|l| !connected && l.comes_up()) else {
+                return Ok(());
+            };
+            if !said {
+                said = true;
+                tracing::info!(
+                    "session recording: waiting for reel's OBS to answer ({})",
+                    line.line
+                );
+            }
+            if Instant::now() >= end {
+                return Err(format!(
+                    "OBS did not answer within {} s of its start",
+                    crate::encoders::START.as_secs()
+                ));
+            }
+            tokio::time::sleep(Duration::from_millis(200)).await;
         }
     }
 

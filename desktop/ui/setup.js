@@ -599,7 +599,7 @@ function renderObsNotice() {
   const n = $('#obs-notice');
   const box = status && status.obs_box;
   const connected = !!(status && status.obs && status.obs.connected);
-  if (!settings || !settings.obs.bundled || !box || connected) { unanswered = null; n.hidden = true; return; }
+  if (!settings || !settings.obs.bundled || !box || connected || ['closed', 'closing'].includes(box.state)) { unanswered = null; n.hidden = true; return; }
   if (unanswered == null) unanswered = Date.now();
   const wrong = ['silent', 'failed', 'restarting', 'waiting', 'gave_up'].includes(box.state);
   const secs = Math.round((Date.now() - unanswered) / 1000);
@@ -1074,6 +1074,8 @@ async function main() {
     }
   });
   setInterval(renderObsNotice, 1000);
+  // the meters of the step Audio keep reel's OBS running while they show
+  setInterval(() => { if (step === 'audio' && !document.hidden) invoke('obs_meters', { on: true }).catch(() => {}); }, 20000);
   $$('.steps-count').forEach((n) => { n.textContent = stepsCount(); });
   $$('.own-count').forEach((n) => { n.textContent = counted(OWN); });
   if (linux()) {
