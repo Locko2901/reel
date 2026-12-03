@@ -3,7 +3,7 @@
 // Settings history, twelve rows answered here in the server's shape (two long URLs, a secret, a
 // long name, select words), never makes the page or its panel scroll sideways, its rows name the
 // old and new value "was" and "now" (the table by its heads), and every Revert is on the screen
-// where it scrolls to: at a phone's width, the app's dock's two, the page's own column and a wide
+// where it scrolls to: at a phone's width, the app's sheet's three, the page's own column and a wide
 // window, as a browser and as the app's window with three of this PC's rows (a stand-in shell
 // around the app's own scripts). And on a wide window, side by side panels of
 // every Settings page start on one line with their names on one baseline. Nothing on the server
@@ -52,20 +52,20 @@ const MINE = {
   ],
 };
 
-// The app's window around a server page, as shell.rs and panel.rs put its scripts together: its
-// globals, an invoke that answers this PC's history, panel.js, then nav.js and tip.js without their
-// exports before server_nav.js. In the dock the panel's page has PANEL true.
+// The app's window around a server page, as shell.rs and sheet.rs put its scripts together: its
+// globals, an invoke that answers this PC's history, sheet.js, then nav.js and tip.js without their
+// exports before server_nav.js. In the sheet the page has SHEET true.
 const read = (p) => readFileSync(join(root, p), 'utf8');
 const unexport = (t) => t.split('\n').map((l) => l.replace(/^export /, '')).join('\n');
-const appScripts = (panel) => [
+const appScripts = (sheet) => [
   `window.__REEL_DESKTOP__ = { version: 'stand-in' };
 window.__TAURI__ = { core: { invoke: async (cmd) => {
   if (cmd === 'app_settings_history') return ${JSON.stringify(MINE)};
   if (cmd === 'app_status') return { unsorted: 0 };
   throw new Error('not in the stand-in shell: ' + cmd);
 } }, event: { listen: async () => () => {} } };`,
-  `(() => { const PANEL = ${panel};\n${read('desktop/app/src/panel.js')}\n})();`,
-  `(() => {\n${unexport(read('desktop/ui/nav.js'))}\nconst TIP = (() => {\n${unexport(read('web/assets/js/tip.js'))}\nreturn { enhance, bindTips, tipHit, tipHitsOff };\n})();\nconst TIP_CSS = '';\n${read('desktop/app/src/server_nav.js')}})();`,
+  `(() => { const SHEET = ${sheet}; const ARRIVES = '#reel-arrives';\n${read('desktop/app/src/sheet.js')}\n})();`,
+  `(() => {\n${unexport(read('desktop/ui/nav.js'))}\nconst TIP = (() => {\n${unexport(read('web/assets/js/tip.js'))}\nreturn { enhance, bindTips, tipHit, tipHitsOff };\n})();\nconst TIP_CSS = '';\nconst NAV_CSS = '';\nconst ICONS = '';\n${read('desktop/app/src/server_nav.js')}})();`,
 ];
 
 const browser = await launch();
@@ -73,19 +73,19 @@ const open = async (width, kind, path) => {
   const ctx = await browser.newContext({ viewport: { width, height: 900 } });
   await signInContext(ctx, base);
   await ctx.route(/\/api\/settings\/history$/, (r) => r.fulfill({ json: { history: HISTORY } }));
-  if (kind !== 'browser') for (const s of appScripts(kind === 'dock')) await ctx.addInitScript(s);
+  if (kind !== 'browser') for (const s of appScripts(kind === 'sheet')) await ctx.addInitScript(s);
   const page = await ctx.newPage();
   page.on('pageerror', (e) => check(false, `${kind} ${width}: page error: ${e.message}`));
   await page.goto(`${base}${path}`);
   return { ctx, page };
 };
 
-// The history: as a browser at a phone's width, the dock's two and the page's column (from 1024
+// The history: as a browser at a phone's width, the sheet's three and the page's column (from 1024
 // the page has its own 760 px column; from 1600 a browser puts the groups in columns of 600 px or
-// more), as the app's window full (below 1600) and in its dock, beside the library.
+// more), as the app's window full (below 1600) and in its sheet, over the library.
 const CASES = [
   ...[390, 760, 980, 1280, 1600, 1920].map((w) => ['browser', w]),
-  ['app', 1280], ['dock', 760], ['dock', 980],
+  ['app', 1280], ['sheet', 760], ['sheet', 980], ['sheet', 1120],
 ];
 for (const [kind, width] of CASES) {
   const what = `${kind} ${width} px:`;
