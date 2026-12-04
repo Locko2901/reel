@@ -1,5 +1,29 @@
 # Changelog
 
+## [1.22.0](https://github.com/Locko2901/reel/compare/v1.21.0...v1.22.0) (2026-12-04)
+
+
+### Features
+
+* **desktop:** alt+tab out of a program not sorted yet and back within the grace period keeps the replay buffer and OBS ([d2547a8](https://github.com/Locko2901/reel/commit/d2547a884051e3f9f2b0c4b4621a448e79032cdc))
+* **desktop:** with the replay buffer only while a game runs, reel's own OBS runs only while something needs it ([1a38f94](https://github.com/Locko2901/reel/commit/1a38f94e3fc8efc9d3b20b05e54c1b7c863d243b))
+* every page, in the app and in the browser, is set in Atkinson Hyperlegible Next, a typeface made to be easy to read ([51a9d74](https://github.com/Locko2901/reel/commit/51a9d74a71ae54aaa5467942dfe4a18c48377ce1))
+* Settings opens as a sheet over the page you were on, its nav with icons, a gear by your initial ([174b188](https://github.com/Locko2901/reel/commit/174b188a73467e2c0b867c0877bd84eed85c3cef))
+* the gear is the one way to Settings by pointer, its key in its tooltip ([47b2fc0](https://github.com/Locko2901/reel/commit/47b2fc05f20c468455199550ac66deb80b936581))
+* while reel on this PC starts, the window shows the library's layout for the library to fill in ([f897eb3](https://github.com/Locko2901/reel/commit/f897eb35d7ad6fcaa40de62f8b8c6ae4d3821b1b))
+
+
+### Bug Fixes
+
+* a start in standalone shows the library's page, not Settings, while reel on this PC starts ([9a97ff8](https://github.com/Locko2901/reel/commit/9a97ff818a9062f322d98f9015dadfd47dcf4e48))
+* **ci:** the real OBS check waits for Settings' Capture page, not the old window view ([63f7844](https://github.com/Locko2901/reel/commit/63f784443f9b0877c43072ea559b0c66dc2b5584))
+* **deps:** cookie 0.18.3 (GHSA-8wcq-xq25-7fhm) ([093df9a](https://github.com/Locko2901/reel/commit/093df9abfc6bb8d35fd40e4853a032a2ef4a0bec))
+* on Windows the sheet's content keeps its size between pages on a wide window ([4fcfdc0](https://github.com/Locko2901/reel/commit/4fcfdc0ab225d0ea09bb69deeac648434eef5981))
+* on Windows the sheet's page waits for its zoom between the app's pages and the server's ([f7f3a03](https://github.com/Locko2901/reel/commit/f7f3a0351c80e41a9c1c2072ba5e13e31fb596b5))
+* the library comes into the window over the page it waited on, without a blank moment ([bd70490](https://github.com/Locko2901/reel/commit/bd704907489864d857180dee91a57c17ba812c02))
+* the rail's counts sit on their tiles, and its scrollbar stays out of the page ([638f46e](https://github.com/Locko2901/reel/commit/638f46e69f59a5cd02c32e4c155afd36f7ee9c47))
+* the window no longer hangs on Windows when Settings opens ([5dfed67](https://github.com/Locko2901/reel/commit/5dfed6791609551f0559a0bde68cf7ee1e3b1b35))
+
 ## [1.21.0](https://github.com/Locko2901/reel/compare/v1.20.0...v1.21.0) (2026-11-26)
 
 
