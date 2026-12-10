@@ -49,7 +49,7 @@
   <p class="keys" id="keys"><span><kbd>space</kbd> <kbd>k</kbd> play</span><span><kbd>&larr;</kbd> <kbd>&rarr;</kbd> 5 s, with shift 1 s</span><span><kbd>j</kbd> <kbd>l</kbd> 10 s</span><span><kbd>,</kbd> <kbd>.</kbd> a frame</span><span><kbd>&uarr;</kbd> <kbd>&darr;</kbd> volume</span><span><kbd>m</kbd> mute</span><span><kbd>f</kbd> fullscreen</span><span><kbd>s</kbd> half speed</span><span><kbd>r</kbd> loop</span><span><kbd>c</kbd> copy link here</span></p>
 </main>
 </div>
-<footer class="share-foot"><svg class="mark" viewBox="8.6 3 16.2 26" aria-hidden="true"><path d="M8.6 3L16 10.4V29H8.6Z"/><path class="arm" d="M8.6 3H24.8V10.4H16Z"/></svg>{{ site_name }}</footer>
+<footer class="share-foot">{% include "mark.html" %}{{ site_name }}</footer>
 <div id="toasts"></div>
 <script type="module" src="/assets/{{ crate::routes::asset_v() }}/share.js"></script>
 </body>
