@@ -13,7 +13,7 @@
 </head>
 <body data-page="{{ nav }}" data-settings='{{ settings_json }}'{% if who.standalone %} data-standalone{% endif %}>
 <header class="top">
-  <a class="wordmark" href="/"><svg class="mark" viewBox="8.6 3 16.2 26" aria-hidden="true"><path d="M8.6 3L16 10.4V29H8.6Z"/><path class="arm" d="M8.6 3H24.8V10.4H16Z"/></svg>reel</a>
+  <a class="wordmark" href="/">{% include "mark.html" %}reel</a>
   <nav>
     <a href="/" {% if nav == "library" %}aria-current="page"{% endif %}>Library</a>
     <a href="/collections" {% if nav == "collections" %}aria-current="page"{% endif %}>Collections</a>
