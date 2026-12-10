@@ -41,9 +41,12 @@ and it is the clip's current version. A cut that failed says why, and one cancel
 **Jobs** says so.
 
 Every cut is made from the original, never from another cut, so cutting again loses nothing.
-That is why the filmstrip is always the original's. When a cut is current, the editor opens on
-it: the handles at its range, its sound and picture as they were set, so a small drag nudges it.
-**Whole original** starts over from the whole clip.
+That is why the filmstrip is always the original's. Its white line is where the player is in the
+original, whichever version plays, and `i` and `o` set the start and end there. A click on the
+filmstrip goes to that moment: in the version playing when it holds the moment, else in the
+original. When a cut is current, the editor opens on it: the handles at its range, its sound and
+picture as they were set, so a small drag nudges it. **Whole original** starts over from the
+whole clip.
 
 A link that follows the current version plays the new cut at once. A chat that already shows
 the link keeps its old preview; [Show an edit in a chat](sharing.md#show-an-edit-in-a-chat) says

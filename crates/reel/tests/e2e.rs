@@ -1014,6 +1014,67 @@ async fn cuts_copy_on_keyframes_reencode_between_and_mute() {
     );
 }
 #[tokio::test(flavor = "multi_thread")]
+async fn each_version_on_the_clip_page_carries_its_range_on_the_original() {
+    let Some(env) = start(AuthMode::Single, vec![]).await else {
+        return;
+    };
+    env.synth("ranges.mp4", Synth::small(6.0, "ranges")).await;
+    let clip = env.wait_ready(Duration::from_secs(90)).await;
+    let master_id = clip.master_id.clone().unwrap();
+    let whole = env
+        .store()
+        .rendition(&master_id)
+        .await
+        .unwrap()
+        .unwrap()
+        .duration
+        .unwrap();
+    let tail = cut_with(&env, &clip.id, serde_json::json!({ "start": 4.0 })).await;
+    let middle = cut_with(
+        &env,
+        &clip.id,
+        serde_json::json!({ "start": 2.0, "end": 3.5 }),
+    )
+    .await;
+    let (s, page) = text_of(&env, &format!("/clips/{}", clip.id)).await;
+    assert_eq!(s, 200);
+    let range = |rid: &str| {
+        let at = page
+            .find(&format!(r#"<div class="v" data-rid="{rid}""#))
+            .unwrap_or_else(|| panic!("no row for {rid}"));
+        let row = &page[at..at + page[at..].find('>').unwrap()];
+        let attr = |name: &str| {
+            row.split(&format!(r#" data-{name}=""#))
+                .nth(1)
+                .and_then(|v| v.split('"').next())
+                .map(|v| v.parse::<f64>().unwrap())
+        };
+        attr("start").zip(attr("end"))
+    };
+    let near = |got: Option<(f64, f64)>, want: (f64, f64), what: &str| {
+        let (s, e) = got.unwrap_or_else(|| panic!("{what} has no range"));
+        assert!(
+            (s - want.0).abs() < 0.001 && (e - want.1).abs() < 0.001,
+            "{what}: {s} to {e}, not {want:?}"
+        );
+    };
+    near(range(&master_id), (0.0, whole), "the original");
+    near(range(&tail.id), (4.0, whole), "a cut to the end");
+    near(range(&middle.id), (2.0, 3.5), "a cut of the middle");
+    let from: serde_json::Value = serde_json::from_str(
+        page.split(r#"<script type="application/json" id="from-json">"#)
+            .nth(1)
+            .and_then(|s| s.split("</script>").next())
+            .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(
+        (from["start"].as_f64(), from["end"].as_f64()),
+        (Some(2.0), Some(3.5)),
+        "the editor opens on the current cut's range, as its row says"
+    );
+}
+#[tokio::test(flavor = "multi_thread")]
 async fn a_cut_can_become_its_own_clip() {
     let Some(env) = start(AuthMode::Single, vec![]).await else {
         return;
