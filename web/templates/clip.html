@@ -118,7 +118,7 @@
       <header><h2>Versions</h2><span class="desc">{% if who.standalone %}each one plays and opens on its own; the library shows the current one{% else %}each one plays, downloads and shares on its own; links follow the current one unless pinned{% endif %}</span></header>
       <div class="body flush versions" id="versions">
         {% for v in versions %}
-        <div class="v" data-rid="{{ v.id }}" data-url="{{ v.url }}" data-poster="{{ v.poster }}" data-label="{{ v.label }}">
+        <div class="v" data-rid="{{ v.id }}" data-url="{{ v.url }}" data-poster="{{ v.poster }}" data-label="{{ v.label }}"{% if let Some((start, end)) = v.range %} data-start="{{ start }}" data-end="{{ end }}"{% endif %}>
           <span class="name"><b>{{ v.label }}</b> <span class="muted">{{ v.meta }}</span>{% if let Some(e) = v.error %} <span class="st-err">{{ e }}</span>{% endif %}</span>
           {% if v.current %}<span class="badge accent">current</span>{% else if v.state == "ready" %}<span class="badge">ready</span>{% else %}<span class="badge {% if v.state == "failed" %}err{% else %}accent pulse{% endif %}">{{ v.state }}</span>{% endif %}
           {% if v.ready %}

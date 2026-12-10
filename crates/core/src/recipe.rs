@@ -95,6 +95,14 @@ impl CutRecipe {
         self.start.map(|s| s > 0.0).unwrap_or(false) || self.end.is_some()
     }
 
+    /// Where the cut lies on an original of `whole` seconds: its start and its end.
+    pub fn range_on(&self, whole: f64) -> (f64, f64) {
+        (
+            self.start.unwrap_or(0.0),
+            self.end.unwrap_or(whole).min(whole),
+        )
+    }
+
     /// The tracks the version plays, by index, with their gains.
     pub fn active_tracks(&self) -> Vec<(usize, f64)> {
         if self.mute {

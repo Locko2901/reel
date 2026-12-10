@@ -503,10 +503,11 @@ pub async fn clip(
             v
         })
         .collect();
+    let whole = master.as_ref().and_then(|m| m.duration).unwrap_or(0.0);
     let versions: Vec<VersionView> = renditions
         .iter()
         .filter(|r| r.is_version())
-        .map(|r| version_view(r, clip.current_id.as_deref()))
+        .map(|r| version_view(r, clip.current_id.as_deref(), whole))
         .collect();
     let probe: Option<reel_core::ProbeInfo> = clip
         .original_probe
@@ -720,13 +721,13 @@ pub async fn clip(
         .filter(|c| c.kind == "cut")
         .and_then(|c| {
             let r: reel_core::CutRecipe = serde_json::from_str(c.recipe.as_deref()?).ok()?;
-            let whole = master.as_ref().and_then(|m| m.duration).unwrap_or(0.0);
+            let (start, end) = r.range_on(whole);
             Some((
                 c.label(),
                 json!({
                     "label": c.label(),
-                    "start": r.start.unwrap_or(0.0),
-                    "end": r.end.unwrap_or(whole).min(whole),
+                    "start": start,
+                    "end": end,
                     "mute": r.mute,
                     "gain_db": r.gain_db,
                     "normalize": r.loudness.is_some(),
@@ -839,7 +840,7 @@ pub async fn clip(
         spinoffs,
         shares,
         versions,
-        duration: master.as_ref().and_then(|m| m.duration).unwrap_or(0.0),
+        duration: whole,
         fps: master.as_ref().and_then(|m| m.fps).unwrap_or(60.0),
         has_audio: master.as_ref().map(|m| m.acodec.is_some()).unwrap_or(false),
         keyframes_json: script_json(&keyframes_json),

@@ -415,8 +415,14 @@ function trimEditor(id, video, duration, fps, titleField) {
     if (p.fade_in && p.fade_out) w.push('fading in and out'); else if (p.fade_in) w.push('fading in'); else if (p.fade_out) w.push('fading out');
     return w.join(' and ');
   };
+  // the strip is the original's time line; the player counts from the start of the version it plays
+  const playingId = () => video.dataset.rid || root.dataset.current;
+  const versionRow = (rid) => $$('#versions .v').find(v => v.dataset.rid === rid);
+  const rangeOf = (rid) => { const row = versionRow(rid); return row?.dataset.start ? { start: +row.dataset.start, end: +row.dataset.end } : null; };
+  const holds = (r, t) => !!r && t !== null && t >= r.start - 0.01 && t <= r.end + 0.01;
+  const now = () => { const r = rangeOf(playingId()); return r ? r.start + video.currentTime : null; };
   // the window is drawn over the original only: it is what the render crops
-  const onOriginal = () => (video.dataset.rid || root.dataset.current) === root.dataset.master;
+  const onOriginal = () => playingId() === root.dataset.master;
   function showWindow() {
     if (!win) return;
     const shape = reframe?.value;
@@ -436,41 +442,52 @@ function trimEditor(id, video, duration, fps, titleField) {
   // opened on a cut, the player keeps that cut until the range is first moved
   let pristine = !!from;
   const previewing = () => trimmed() && isOn(previewBox) && !pristine;
-  function masterPlaying() {
-    const rid = video.dataset.rid || root.dataset.current;
-    if (rid === root.dataset.master) return;
-    const row = $$('#versions .v').find(v => v.dataset.rid === root.dataset.master);
+  function masterPlaying(note = ', the cut is previewed on it') {
+    if (onOriginal()) return;
+    const row = versionRow(root.dataset.master);
     if (!row) return;
-    playVersion(video, row.dataset.rid, row.dataset.url, row.dataset.poster, row.dataset.label, ', the cut is previewed on it');
+    playVersion(video, row.dataset.rid, row.dataset.url, row.dataset.poster, row.dataset.label, note);
     video.pause();
+  }
+  // a time on the original: inside the playing version when it holds it, else on the original
+  function seekTo(t) {
+    const r = rangeOf(playingId());
+    if (holds(r, t)) { video.currentTime = Math.max(0, t - r.start); return; }
+    const playing = !video.paused;
+    masterPlaying('');
+    video.currentTime = t;
+    if (playing) video.play().catch(() => {});
   }
   function showReadout() {
     if (!previewing()) { readout.textContent = ''; return; }
-    readout.textContent = `${fmt(Math.max(0, video.currentTime - st.start))} of ${fmt(st.end - st.start)}`;
+    readout.textContent = `${fmt(Math.max(0, now() - st.start))} of ${fmt(st.end - st.start)}`;
   }
   function syncPreview() {
     previewRow.hidden = !trimmed();
     if (previewing()) {
       masterPlaying();
-      if (video.currentTime < st.start - 0.01 || video.currentTime > st.end + 0.01) video.currentTime = st.start;
+      const t = now();
+      if (t < st.start - 0.01 || t > st.end + 0.01) seekTo(st.start);
     }
     showReadout();
   }
   video.addEventListener('play', () => {
-    if (previewing() && (video.currentTime < st.start - 0.01 || video.currentTime >= st.end - 0.02)) video.currentTime = st.start;
+    const t = now();
+    if (previewing() && (t < st.start - 0.01 || t >= st.end - 0.02)) seekTo(st.start);
   });
   video.addEventListener('timeupdate', () => {
     if (!previewing()) return;
-    if (video.currentTime >= st.end) {
-      if (isOn(loopBox) || video.loop) video.currentTime = st.start;
-      else { video.pause(); video.currentTime = st.end; }
+    if (now() >= st.end) {
+      if (isOn(loopBox) || video.loop) seekTo(st.start);
+      else { video.pause(); seekTo(st.end); }
     }
     showReadout();
   });
   video.addEventListener('seeking', () => {
     if (!previewing()) return;
-    if (video.currentTime < st.start - 0.01) video.currentTime = st.start;
-    else if (video.currentTime > st.end + 0.01) video.currentTime = st.end;
+    const t = now();
+    if (t < st.start - 0.01) seekTo(st.start);
+    else if (t > st.end + 0.01) seekTo(st.end);
   });
   previewBox.addEventListener('change', () => { pristine = false; syncPreview(); });
   const nearestKf = (t) => kf.length ? kf.reduce((a, b) => Math.abs(b - t) < Math.abs(a - t) ? b : a) : null;
@@ -506,12 +523,15 @@ function trimEditor(id, video, duration, fps, titleField) {
   let dragging = null;
   for (const [h, which] of [[hs, 'start'], [he, 'end']]) {
     h.addEventListener('pointerdown', (e) => { dragging = which; h.setPointerCapture(e.pointerId); e.preventDefault(); h.focus({ preventScroll: true }); });
-    h.addEventListener('pointermove', (e) => { if (dragging !== which) return; const t = xToTime(e.clientX); if (which === 'start') setStart(snapIf(t)); else setEnd(t); video.currentTime = which === 'start' ? st.start : st.end; });
+    h.addEventListener('pointermove', (e) => { if (dragging !== which) return; const t = xToTime(e.clientX); if (which === 'start') setStart(snapIf(t)); else setEnd(t); seekTo(which === 'start' ? st.start : st.end); });
     h.addEventListener('pointerup', () => dragging = null);
     h.addEventListener('keydown', (e) => { const d = e.shiftKey ? 1 : frame; if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); const dt = e.key === 'ArrowLeft' ? -d : d; if (which === 'start') setStart(st.start + dt); else setEnd(st.end + dt); } });
   }
-  strip.addEventListener('pointerdown', (e) => { if (e.target.classList.contains('handle')) return; video.currentTime = xToTime(e.clientX); });
-  video.addEventListener('timeupdate', () => { head.style.left = `${video.currentTime / duration * 100}%`; });
+  strip.addEventListener('pointerdown', (e) => { if (e.target.classList.contains('handle')) return; seekTo(xToTime(e.clientX)); });
+  // a version with no range on the original has no place on the strip
+  const showHead = () => { const t = now(); head.hidden = t === null; if (t !== null) head.style.left = `${t / duration * 100}%`; };
+  video.addEventListener('timeupdate', showHead);
+  showHead();
   tStart.addEventListener('change', () => { const t = parseTime(tStart.value); if (!isNaN(t)) setStart(snapIf(t)); else render(); });
   tEnd.addEventListener('change', () => { const t = parseTime(tEnd.value); if (!isNaN(t)) setEnd(t); else render(); });
   snap.addEventListener('change', () => { if (isOn(snap)) setStart(snapIf(st.start)); });
@@ -541,8 +561,8 @@ function trimEditor(id, video, duration, fps, titleField) {
   target.addEventListener('change', () => { cutTitle.hidden = target.value !== 'clip'; if (!cutTitle.hidden) { cutTitle.value = cutTitle.value || `${titleField.value} cut`; cutTitle.focus(); } });
   document.addEventListener('keydown', (e) => {
     if (/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName) || e.ctrlKey || e.metaKey) return;
-    if (e.key === 'i') { setStart(snapIf(video.currentTime)); }
-    else if (e.key === 'o') { setEnd(video.currentTime); }
+    if (e.key === 'i') { const t = now(); if (t !== null) setStart(snapIf(t)); }
+    else if (e.key === 'o') { const t = now(); if (t !== null) setEnd(t); }
     else if (e.key === 'e') { e.preventDefault(); titleField.focus(); titleField.select(); }
     else if (e.key === 'c') { const live = liveLink(); if (live) live.click(); else $('#new-link')?.click(); }
     else if (e.key === 'd') { if (!openFile(id, 'current', false)) location.href = `/media/clips/${id}/download`; }

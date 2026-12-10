@@ -415,10 +415,14 @@ pub struct VersionView {
     pub poster: String,
     pub download_url: String,
     pub deletable: bool,
+    /// Where it lies on the original, in seconds; none when its recipe does not say.
+    pub range: Option<(f64, f64)>,
 }
 
-pub fn version_view(r: &Rendition, current_id: Option<&str>) -> VersionView {
+/// `whole` is the original's length, where a cut without an end ends.
+pub fn version_view(r: &Rendition, current_id: Option<&str>, whole: f64) -> VersionView {
     let mut parts = Vec::new();
+    let mut range = (r.kind == "master").then_some((0.0, whole));
     if let Some(d) = r.duration {
         parts.push(format::duration(d));
     }
@@ -431,6 +435,7 @@ pub fn version_view(r: &Rendition, current_id: Option<&str>) -> VersionView {
             .as_deref()
             .and_then(|x| serde_json::from_str::<reel_core::CutRecipe>(x).ok());
         if let Some(recipe) = &recipe {
+            range = Some(recipe.range_on(whole));
             let len = r.duration.unwrap_or(0.0);
             let too_quiet = recipe.loudness.is_some()
                 && r.audio_measured_at.is_some()
@@ -470,6 +475,7 @@ pub fn version_view(r: &Rendition, current_id: Option<&str>) -> VersionView {
         poster: format!("/media/renditions/{}.jpg", r.id),
         download_url: format!("/media/renditions/{}/download", r.id),
         deletable: r.kind == "cut" && r.is_ready() && !current,
+        range,
     }
 }
 
