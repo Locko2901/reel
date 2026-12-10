@@ -310,17 +310,6 @@ The integrated loudness Normalise loudness brings a clip to, here at ingest, in 
 - Accepts: a whole number, -30 to -5 LUFS
 - Default: `-16`
 
-### Copies on the GPU
-
-Copies under a size on the hardware encoder in one pass instead of two-pass x264: faster, a little larger.
-
-- Under Settings: Ingest, Hardware and workers
-- What it does and when to change it: [Ingest, Copies on the GPU](settings/ingest.md#media-copies-on-hardware)
-- In `config.toml`: `copies_on_hardware` under `[media]`
-- Environment: `REEL_COPIES_ON_HARDWARE`
-- Accepts: `true` or `false`
-- Default: `false`
-
 ### Audio for copies
 
 The copies under a size and the preview videos keep the source audio untouched when it is AAC (copy), else AAC at the source rate up to 320; a number forces that AAC rate; only when the video would fall below a watchable floor is the audio stepped down, and the copy says so.
@@ -342,6 +331,17 @@ The two-pass libx264 of the copies under a size; slow is about half the speed of
 - Environment: `REEL_X264_PRESET`
 - Accepts: one of `faster`, `fast`, `medium`, `slow`, `slower`
 - Default: `slow`
+
+### Copies on the GPU
+
+Copies under a size on the hardware encoder in one pass instead of two-pass x264: faster, a little larger.
+
+- Under Settings: Ingest, Hardware and workers
+- What it does and when to change it: [Ingest, Copies on the GPU](settings/ingest.md#media-copies-on-hardware)
+- In `config.toml`: `copies_on_hardware` under `[media]`
+- Environment: `REEL_COPIES_ON_HARDWARE`
+- Accepts: `true` or `false`
+- Default: `false`
 
 ### Hardware encoding
 
