@@ -397,6 +397,42 @@ pub fn option_line(key: &str, value: &str) -> &'static str {
     }
 }
 
+/// The line behind a group's question mark; in the standalone library, its own where the group
+/// holds fewer rows there.
+pub fn panel_line(section: Section, panel: &str, standalone: bool) -> &'static str {
+    match (section, panel) {
+        (Section::General, "Site") if standalone => "the clock the dates on the pages follow",
+        (Section::General, "Site") => "the name on the pages, the address every link starts with, where the server listens, and the clock the dates follow",
+        (Section::General, "Clip editor") => "the editor's buttons that keep the end of a clip in one click",
+        (Section::Storage, "Folders") if standalone => "which clips keep their raw file beside the library",
+        (Section::Storage, "Folders") => "where the database, the library, the incoming clips and the originals live, and which originals are kept",
+        (Section::Storage, "Trash and caches") if standalone => "how long a deleted clip waits, how much the copies under a size may take, and when the disk is low",
+        (Section::Storage, "Trash and caches") => "how long a deleted clip waits, how much the copies under a size may take, when a disk is low, and how big the library may grow",
+        (Section::Ingest, "Incoming folder") => "how often the incoming folder is read, when a file in it is whole, and which files it takes",
+        (Section::Ingest, "Copy or re-encode") => "what is copied untouched and what is encoded again, how the copies under a size are made, and the loudness of the audio",
+        (Section::Ingest, "Hardware and workers") if standalone => "how long one job may run",
+        (Section::Ingest, "Hardware and workers") => "the GPU and the ffmpeg reel encodes with, and how many jobs run at once and for how long",
+        (Section::Sharing, "Link preview") => "the video a link's preview plays in a chat, when this server serves it",
+        (Section::Sharing, "External storage") => "an S3 storage the link previews load from, so a chat gets the video in time",
+        (Section::Sharing, "Link page") => "the copy of a clip a link's page plays, sized for your upload",
+        (Section::Sharing, "Copies under a size") => "the sizes a copy offers, for the chat apps with an upload limit",
+        (Section::Sharing, "New links") => "what a new link starts with in the link dialog",
+        (Section::Imports, "Upload") => "how big one uploaded file may be",
+        (Section::Notifications, "Where") => "ntfy or a webhook, and the address reel sends to",
+        (Section::Notifications, "Events") => "what reel tells you about",
+        (Section::Access, "Identity") => "how reel knows who someone is, and who is an admin",
+        (Section::Access, "Sessions") => "how long a browser stays signed in",
+        (Section::Access, "Identity provider") => "the OpenID Connect provider people sign in with, when Mode is oidc",
+        (Section::Devices, "Uploads from devices") => "how a paired app sends a clip, and how long an unfinished upload is kept",
+        (Section::Devices, "App updates") => "whether a paired app is offered this server's version, and where its installers come from",
+        (Section::Appearance, "Theme") => "the colours of every page",
+        (Section::Advanced, "Logs") => "how much the log says; its last lines are further down",
+        (Section::Advanced, "Updates") if standalone => "the repository the check for new versions reads; the check itself is under App",
+        (Section::Advanced, "Updates") => "whether reel looks for a newer release, and where",
+        _ => "",
+    }
+}
+
 /// What a stored value says in words: a select's or a set's options as the pages name them,
 /// on and off for a switch, empty as "empty".
 pub fn value_words(d: &Def, value: &str) -> String {

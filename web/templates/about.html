@@ -1,19 +1,20 @@
+{% import "head.html" as h %}
     <div class="panel about-panel" data-section="about"{% if section != "about" %} hidden{% endif %}>
-      <header><h2 class="about-name">{% include "mark.html" %}reel</h2></header>
+      <header>{% call h::head("reel", "its version, the commit it was built from and its licence; in the app's window, the app's own version too", "about#reel", true) %}</header>
       <div class="body flush">
         {% for r in about.reel %}{% include "about-row.html" %}
         {% endfor %}<div class="srow about-row app-part" id="about-app" hidden><div class="slabel"><b>This app</b><span class="shelp" id="about-app-kind">the app on this PC</span><span class="snote" id="about-app-line" aria-live="polite"></span></div><div class="sctl"><span class="about-value" id="about-app-version"></span><button class="small" type="button" id="about-updates">Updates</button></div></div>
       </div>
     </div>
     <div class="panel about-panel" data-section="about"{% if section != "about" %} hidden{% endif %}>
-      <header><h2>Links</h2></header>
+      <header>{% call h::head("Links", "the docs, the code, this version's release notes and where to report a bug", "about#links") %}</header>
       <div class="body flush">
         {% for r in about.links %}{% include "about-row.html" %}
         {% endfor %}
       </div>
     </div>
     <div class="panel about-panel" data-section="about"{% if section != "about" %} hidden{% endif %}>
-      <header><h2>Credits</h2><span class="desc">the work of others reel ships with, each under its own licence</span><div class="actions"><a class="btn small" href="{{ about.licences }}" aria-label="Every one, with its licence text">Every one</a></div></header>
+      <header>{% call h::head("Credits", "the work of others reel ships with, each under its own licence", "about#credits") %}<div class="actions"><a class="btn small" href="{{ about.licences }}" aria-label="Every one, with its licence text">Every one</a></div></header>
       <div class="body flush">
         {% for r in about.credits %}{% include "about-row.html" %}
         {% endfor %}

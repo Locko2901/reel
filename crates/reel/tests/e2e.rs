@@ -5411,6 +5411,118 @@ async fn settings_about_names_this_version_and_links_out_by_https_alone() {
     );
 }
 
+/// Each tab's line and each group's head of a Settings page: which it is, its `data-docs` and its
+/// words, each empty where the page has none.
+fn settings_heads(html: &str) -> Vec<(String, String, String)> {
+    let attr = |tag: &str, name: &str| {
+        tag.split(&format!(" {name}=\""))
+            .nth(1)
+            .and_then(|rest| rest.split('"').next())
+            .unwrap_or("")
+            .to_string()
+    };
+    let mut out = Vec::new();
+    for chunk in html.split(r#"<p class="section-line""#).skip(1) {
+        let (tag, rest) = chunk.split_once('>').unwrap();
+        let words = rest.split("</p>").next().unwrap().trim();
+        out.push((
+            format!("the line of {}", attr(tag, "data-section")),
+            attr(tag, "data-docs"),
+            words.to_string(),
+        ));
+    }
+    for chunk in html.split(r#"<div class="panel"#).skip(1) {
+        let (tag, rest) = chunk.split_once('>').unwrap();
+        let head = rest
+            .trim_start()
+            .strip_prefix("<header>")
+            .and_then(|h| h.split("</header>").next())
+            .unwrap_or("");
+        let name = head
+            .split("</h2>")
+            .next()
+            .and_then(|h| h.rsplit('>').next())
+            .unwrap_or("");
+        let (desc, words) = head
+            .split_once(r#"<span class="desc""#)
+            .and_then(|(_, d)| d.split_once('>'))
+            .map(|(tag, rest)| (tag, rest.split("</span>").next().unwrap_or("").trim()))
+            .unwrap_or(("", ""));
+        out.push((
+            format!("{}, {name}", attr(tag, "data-section")),
+            attr(desc, "data-docs"),
+            words.to_string(),
+        ));
+    }
+    out
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn every_tab_and_group_of_settings_has_words_behind_its_question_mark() {
+    use reel_core::settings::Section;
+    let Some(server) = start(AuthMode::Local, vec![]).await else {
+        return;
+    };
+    let code = setup_code(&server).await;
+    let admin = cookie_of(&first_admin(&server, "robin", &code).await);
+    let r = server
+        .client
+        .post(format!("{}/api/users", server.base))
+        .header("cookie", &admin)
+        .json(&serde_json::json!({ "name": "mira", "password": "mira has a password", "role": "member" }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(r.status(), 200);
+    let r = server
+        .client
+        .post(format!("{}/signin", server.base))
+        .form(&[("name", "mira"), ("password", "mira has a password")])
+        .send()
+        .await
+        .unwrap();
+    let member = cookie_of(&r);
+    let Some(standalone) = start_with(AuthMode::Single, vec![], |c| c.make_standalone()).await
+    else {
+        return;
+    };
+
+    let mut pages = Vec::new();
+    for s in Section::ALL {
+        let path = format!("/settings/{}", s.id());
+        let (status, html) = as_user(&server, reqwest::Method::GET, &path, &admin).await;
+        assert_eq!(status, 200, "{path}");
+        pages.push((format!("the server's {path}"), html));
+        if s.in_standalone() {
+            let (status, html) = ask(&standalone, "GET", &path, None).await;
+            assert_eq!(status, 200, "{path} in standalone");
+            pages.push((format!("the standalone library's {path}"), html));
+        }
+    }
+    let (status, html) = as_user(&server, reqwest::Method::GET, "/settings/about", &member).await;
+    assert_eq!(status, 200);
+    assert!(
+        !html.contains(r#"data-section="general""#),
+        "a member sees About alone"
+    );
+    pages.push(("a member's About".into(), html));
+
+    for (page, html) in &pages {
+        let heads = settings_heads(html);
+        let groups = heads
+            .iter()
+            .filter(|(what, _, _)| what.contains(", "))
+            .count();
+        assert!(groups >= 3, "{page}: {groups} groups");
+        for (what, docs, words) in &heads {
+            assert!(
+                !docs.is_empty() && !words.is_empty(),
+                "{page}: {what} has words ({words:?}) and a place in the docs ({docs:?})"
+            );
+        }
+    }
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn the_licence_page_answers_without_a_session_and_names_every_crate_of_both_lock_files() {
     use reel_server::routes::licences::{built_in, PATH};
