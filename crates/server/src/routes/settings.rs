@@ -241,6 +241,9 @@ pub struct RowView {
 pub struct PanelView {
     pub section: &'static str,
     pub name: &'static str,
+    /// The words behind the group's question mark, and their place in the docs.
+    pub line: &'static str,
+    pub docs: String,
     pub rows: Vec<RowView>,
     pub actions: Vec<ActionRow>,
 }
@@ -354,6 +357,7 @@ fn action_panels(
     cfg: &Config,
 ) -> Vec<ActionPanel> {
     vec![
+        // its rows join the settings' group of the same name, under that group's line
         ActionPanel {
             section: "sharing",
             name: "External storage",
@@ -416,14 +420,18 @@ fn action_panels(
         ActionPanel {
             section: "notifications",
             name: "Try it",
-            line: String::new(),
+            line: "a note now, to see that the rows above reach you".into(),
             rows: vec![action_row("Send a test note", "it goes where the rows above say, whatever the events; the answer shows here", vec![act("notify-test", "Send a test", "/api/notify/test")])],
             docs: String::new(),
         },
         ActionPanel {
             section: "advanced",
             name: "Export",
-            line: String::new(),
+            line: if cfg.standalone() {
+                "a copy of the library's database to keep, its secrets blank".into()
+            } else {
+                "copies to keep or to read, every secret blank".into()
+            },
             rows: vec![
                 action_row("The database", if cfg.standalone() { "a consistent copy taken while reel runs, the secrets blank; a copy of the clips' files with it is Library folder, Make a copy" } else { "a consistent copy taken while reel runs, the secrets blank" }, vec![link("export-database", "Download", "/api/export/database")]),
                 action_row("The settings as config.toml", "the settings in force, the secrets blank", vec![link("export-config", "Download", "/api/export/config")]),
@@ -433,7 +441,11 @@ fn action_panels(
         ActionPanel {
             section: "advanced",
             name: "The process",
-            line: String::new(),
+            line: if cfg.standalone() {
+                "what doctor sees of reel on this PC".into()
+            } else {
+                "the first run again, what doctor sees, and a clean restart".into()
+            },
             rows: vec![
                 action_row("The first run", "the six steps again, over the current values", vec![link("setup-again", "Run it again", "/setup")]),
                 action_row("Doctor", "what doctor sees is on the Status page, with a re-probe", vec![link("doctor", "Open Status", "/status")]),
@@ -442,6 +454,37 @@ fn action_panels(
             docs: String::new(),
         },
     ]
+}
+
+/// The action panels a page shows: a row joins the settings' group of its panel's name, if the
+/// page has one; the standalone library leaves out a server's.
+fn place_actions(
+    panels: &mut [PanelView],
+    all: Vec<ActionPanel>,
+    standalone: bool,
+) -> Vec<ActionPanel> {
+    let mut actions = Vec::new();
+    for a in all
+        .into_iter()
+        .filter(|a| !standalone || Section::parse(a.section).is_some_and(|s| s.in_standalone()))
+        .map(|mut a| {
+            if standalone {
+                a.rows
+                    .retain(|r| r.buttons.iter().all(|b| !SERVER_ACTIONS.contains(&b.id)));
+            }
+            a
+        })
+        .filter(|a| !a.rows.is_empty())
+    {
+        match panels
+            .iter_mut()
+            .find(|p| p.section == a.section && p.name == a.name)
+        {
+            Some(p) => p.actions.extend(a.rows),
+            None => actions.push(a),
+        }
+    }
+    actions
 }
 
 /// The trash's size on disk is the same figure as the Disk row's.
@@ -462,6 +505,7 @@ fn noted(mut r: ActionRow, note: String) -> ActionRow {
 /// help goes behind the question mark; a row whose help is empty has only its note, in sight.
 fn tips(panels: &mut [PanelView], actions: &mut [ActionPanel]) {
     for p in panels.iter_mut() {
+        p.docs = group_docs(p.section, p.name);
         for r in p.rows.iter_mut() {
             r.docs = format!("{}#{}", p.section, catalog::anchor(r.key));
         }
@@ -470,13 +514,16 @@ fn tips(panels: &mut [PanelView], actions: &mut [ActionPanel]) {
         }
     }
     for a in actions.iter_mut() {
-        if !a.line.is_empty() {
-            a.docs = format!("{}#{}", a.section, slug(a.name));
-        }
+        a.docs = group_docs(a.section, a.name);
         for r in a.rows.iter_mut() {
             tip_action(a.section, r);
         }
     }
+}
+
+/// A group's heading in the docs: its page, and its name as the anchor.
+fn group_docs(section: &str, name: &str) -> String {
+    format!("{section}#{}", slug(name))
 }
 
 fn tip_action(section: &str, r: &mut ActionRow) {
@@ -764,6 +811,8 @@ fn panels(eff: &Effective, under: &Config) -> Vec<PanelView> {
             None => out.push(PanelView {
                 section: d.section.id(),
                 name: d.panel,
+                line: catalog::panel_line(d.section, d.panel, eff.config.standalone()),
+                docs: String::new(),
                 rows: vec![r],
                 actions: Vec::new(),
             }),
@@ -878,28 +927,12 @@ async fn render(st: AppState, me: User, current: Section, index: bool) -> AppRes
             r.note = format!("{} {}", r.note, reel_pipeline::cap::WAITS);
         }
     }
-    let mut actions = Vec::new();
     let storage_line = reel_pipeline::external::usage_line(&st.ctx);
-    for a in action_panels(disk_line, storage_line, trash_line, &eff.config)
-        .into_iter()
-        .filter(|a| !standalone || Section::parse(a.section).is_some_and(|s| s.in_standalone()))
-        .map(|mut a| {
-            if standalone {
-                a.rows
-                    .retain(|r| r.buttons.iter().all(|b| !SERVER_ACTIONS.contains(&b.id)));
-            }
-            a
-        })
-        .filter(|a| !a.rows.is_empty())
-    {
-        match panels
-            .iter_mut()
-            .find(|p| p.section == a.section && p.name == a.name)
-        {
-            Some(p) => p.actions.extend(a.rows),
-            None => actions.push(a),
-        }
-    }
+    let mut actions = place_actions(
+        &mut panels,
+        action_panels(disk_line, storage_line, trash_line, &eff.config),
+        standalone,
+    );
     tips(&mut panels, &mut actions);
     let (sections, nav_entries) = nav_of(
         Section::ALL
@@ -1302,7 +1335,8 @@ mod tests {
     }
 
     /// The `page#anchor` values written out in a page's or a script's source: `data-docs="..."`,
-    /// `'data-docs': '...'`, and any quoted `'<an app page>#...'`.
+    /// `'data-docs': '...'`, a group's head with its words as `h::head("..", "..", "..")`, and any
+    /// quoted `'<an app page>#...'`.
     fn literal_docs(source: &str) -> Vec<String> {
         let after = |open: &str, close: char| -> Vec<String> {
             source
@@ -1315,6 +1349,16 @@ mod tests {
         };
         let mut out = after("data-docs=\"", '"');
         out.extend(after("'data-docs': '", '\''));
+        let heads: Vec<String> = after("h::head(\"", '%')
+            .into_iter()
+            .filter_map(|args| args.split('"').step_by(2).nth(2).map(str::to_string))
+            .collect();
+        assert_eq!(
+            heads.len(),
+            source.matches("h::head(\"").count(),
+            "every head's place"
+        );
+        out.extend(heads);
         for page in [
             "essentials",
             "clips",
@@ -1332,6 +1376,39 @@ mod tests {
         out
     }
 
+    /// Every group a page shows, as the server and as the standalone library, with its words.
+    fn groups(standalone: bool) -> (Vec<PanelView>, Vec<ActionPanel>) {
+        let mut cfg = Config::default();
+        if standalone {
+            cfg.make_standalone();
+            // the app's library listens on the loopback, as single mode needs
+            cfg.listen = "127.0.0.1:8080".into();
+        }
+        let eff = catalog::build(&cfg, None, &[], &catalog::no_env).expect("the defaults");
+        let mut panels = panels(&eff, &cfg);
+        let all = action_panels("disk".into(), "storage".into(), "trash".into(), &cfg);
+        let mut actions = place_actions(&mut panels, all, standalone);
+        tips(&mut panels, &mut actions);
+        (panels, actions)
+    }
+
+    #[test]
+    fn every_group_has_its_words() {
+        for standalone in [false, true] {
+            let (panels, actions) = groups(standalone);
+            let heads = panels
+                .iter()
+                .map(|p| (p.section, p.name, p.line))
+                .chain(actions.iter().map(|a| (a.section, a.name, a.line.as_str())));
+            for (section, name, line) in heads {
+                assert!(
+                    !line.is_empty(),
+                    "{section}, {name} has no words (standalone: {standalone})"
+                );
+            }
+        }
+    }
+
     /// Every question mark's "More in the docs" lands on a heading of its own page.
     #[test]
     fn every_tip_lands_on_its_entry() {
@@ -1342,22 +1419,20 @@ mod tests {
                 .map(|d| format!("{}#{}", d.section.id(), catalog::anchor(d.key))),
         );
         for standalone in [false, true] {
-            let mut cfg = Config::default();
-            cfg.storage.standalone = standalone;
-            let mut actions = action_panels("disk".into(), "storage".into(), "trash".into(), &cfg);
-            tips(&mut [], &mut actions);
+            let (panels, actions) = groups(standalone);
+            for p in &panels {
+                want.push(p.docs.clone());
+                want.extend(p.actions.iter().map(|r| r.docs.clone()));
+            }
             for a in &actions {
-                want.extend(Some(a.docs.clone()).filter(|d| !d.is_empty()));
-                want.extend(
-                    a.rows
-                        .iter()
-                        .map(|r| r.docs.clone())
-                        .filter(|d| !d.is_empty()),
-                );
+                want.push(a.docs.clone());
+                want.extend(a.rows.iter().map(|r| r.docs.clone()));
             }
         }
+        want.retain(|d| !d.is_empty());
         for source in [
             include_str!("../../../../web/templates/settings.html"),
+            include_str!("../../../../web/templates/about.html"),
             include_str!("../../../../desktop/ui/index.html"),
             include_str!("../../../../desktop/ui/games.js"),
             include_str!("../../../../desktop/ui/sources.js"),
