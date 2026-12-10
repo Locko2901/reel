@@ -168,7 +168,7 @@ function playVersion(video, rid, url, poster, label, note) {
 }
 
 const POSTER_MB = 25;
-function bindPoster(id, video) {
+function bindPoster(id, video, onCurrent) {
   const again = $('#poster-frame'), file = $('#poster-file'), dlg = $('#poster-dialog'), preview = $('#poster-preview');
   const show = (url) => { video.poster = url; const cover = $('.player .cover'); if (cover) cover.src = url; };
   const frame = async (time, words) => {
@@ -179,7 +179,11 @@ function bindPoster(id, video) {
       toast(words, 'ok');
     } catch (err) { toast(err.message, 'err'); }
   };
-  $('#poster-btn').onclick = () => frame(video.currentTime, 'Poster set to this frame.');
+  $('#poster-btn').onclick = () => {
+    const at = onCurrent();
+    if (at === null) toast('That frame is not in the current version, so it cannot be its poster.', 'err');
+    else frame(at, 'Poster set to this frame.');
+  };
   if (again) again.onclick = () => frame(+$('#poster-acts').dataset.time || 0, 'The poster is a frame of the video again.');
   if (!file || !dlg) return;
   let picked = null, url = '';
@@ -604,6 +608,14 @@ function trimEditor(id, video, duration, fps, titleField) {
       submit();
     };
   });
+  // the poster is a frame of the current version, at its time there
+  return {
+    onCurrent: () => {
+      if (playingId() === root.dataset.current) return video.currentTime;
+      const r = rangeOf(root.dataset.current), t = now();
+      return holds(r, t) ? Math.max(0, t - r.start) : null;
+    },
+  };
 }
 
 function sendLink(id, titleField) {
@@ -837,8 +849,8 @@ export function clip() {
   if (!ready || !video) return;
   bindVersions(id, video);
   if ($('#edit')) {
-    bindPoster(id, video);
-    trimEditor(id, video, duration, fps, titleField);
+    const editor = trimEditor(id, video, duration, fps, titleField);
+    bindPoster(id, video, editor.onCurrent);
   }
   sendLink(id, titleField);
   sendPanel(root, id, titleField);
