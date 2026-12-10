@@ -261,9 +261,9 @@ pub static DEFS: &[Def] = &[
     def("media.normalize_audio", "REEL_NORMALIZE_AUDIO", Section::Ingest, "Copy or re-encode", "Normalise loudness", "forces an audio re-encode for every clip", Kind::Bool),
     def("media.normalize_new", "REEL_NORMALIZE_NEW", Section::Ingest, "Copy or re-encode", "Normalise new clips", "every new clip, from the app, the incoming folder or an upload, gets a version levelled to the loudness target right after the ingest, made current, the video copied and only the audio encoded again; the original stays as it is", Kind::Bool),
     def("media.loudness_target", "REEL_LOUDNESS_TARGET", Section::Ingest, "Copy or re-encode", "Loudness target", "the integrated loudness Normalise loudness brings a clip to, here at ingest, in the clip editor and for each clip of a montage; -16 is the usual level for phones and streaming, -23 for broadcast", int(-30, -5, "LUFS")),
-    def("media.copies_on_hardware", "REEL_COPIES_ON_HARDWARE", Section::Ingest, "Hardware and workers", "Copies on the GPU", "copies under a size on the hardware encoder in one pass instead of two-pass x264: faster, a little larger", Kind::Bool),
     def("media.copy_audio", "REEL_COPY_AUDIO", Section::Ingest, "Copy or re-encode", "Audio for copies", "the copies under a size and the preview videos keep the source audio untouched when it is AAC (copy), else AAC at the source rate up to 320; a number forces that AAC rate; only when the video would fall below a watchable floor is the audio stepped down, and the copy says so", Kind::Select(&["copy", "320", "256", "192", "160"])),
     def("media.x264_preset", "REEL_X264_PRESET", Section::Ingest, "Copy or re-encode", "x264 preset for copies", "the two-pass libx264 of the copies under a size; slow is about half the speed of medium on an N100 and worth it at these sizes; faster presets trade quality for time", Kind::Select(&["faster", "fast", "medium", "slow", "slower"])),
+    def("media.copies_on_hardware", "REEL_COPIES_ON_HARDWARE", Section::Ingest, "Hardware and workers", "Copies on the GPU", "copies under a size on the hardware encoder in one pass instead of two-pass x264: faster, a little larger", Kind::Bool),
     restart(def("media.hwaccel", "REEL_HWACCEL", Section::Ingest, "Hardware and workers", "Hardware encoding", "the GPU route for re-encodes, probed at startup: QSV and VAAPI on Linux, NVENC, AMF and QSV on Windows; the copies under a size use the CPU unless Copies on the GPU is on", Kind::Select(&["auto", "qsv", "vaapi", "nvenc", "amf", "none"]))),
     restart(def("media.render_device", "REEL_RENDER_DEVICE", Section::Ingest, "Hardware and workers", "Render device", "the DRI device the container was given", Kind::Path)),
     fixed(def("media.ffmpeg", "REEL_FFMPEG", Section::Ingest, "Hardware and workers", "ffmpeg", "the binary reel runs; the image sets it", Kind::Text)),
@@ -1379,6 +1379,27 @@ dev_user = 1979-05-27
                 "{}",
                 s.label()
             );
+        }
+    }
+
+    /// A page draws a group from rows next to each other here: a group's rows apart would show
+    /// it twice.
+    #[test]
+    fn the_rows_of_a_group_are_together() {
+        let mut done: Vec<(Section, &str)> = Vec::new();
+        for (i, d) in DEFS.iter().enumerate() {
+            let group = (d.section, d.panel);
+            if i > 0 && (DEFS[i - 1].section, DEFS[i - 1].panel) == group {
+                continue;
+            }
+            assert!(
+                !done.contains(&group),
+                "{} comes apart from the rest of {}, {}",
+                d.key,
+                d.section.label(),
+                d.panel
+            );
+            done.push(group);
         }
     }
 
