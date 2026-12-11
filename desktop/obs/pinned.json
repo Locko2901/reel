@@ -11,5 +11,5 @@
   "linux_ubuntu": "26.04",
   "license": "GPL-2.0-or-later",
   "source": "https://github.com/obsproject/obs-studio/tree/33.0.3",
-  "note": "The checksums are the digests GitHub publishes for the release's assets; desktop/ci/fetch-obs.sh refuses a download that does not match. linux_ubuntu is the Ubuntu the Linux package is built for, which the image with the real OBS (desktop/ci/obs.Dockerfile) runs. The scheduled workflow obs-bump.yml opens a pull request when a newer stable release is out."
+  "note": "The checksums are the digests GitHub publishes for the release's assets; desktop/ci/fetch-obs.sh refuses a download that does not match its checksum, from OBS's release or from our copy. linux_ubuntu is the Ubuntu the Linux package is built for, which the image with the real OBS (desktop/ci/obs.Dockerfile) runs. The scheduled workflow obs-bump.yml opens a pull request when a newer stable release is out."
 }
