@@ -203,6 +203,10 @@ impl Rendition {
     pub fn label(&self) -> String {
         version_label(&self.kind, self.seq)
     }
+    /// The cut recipe it was made by, when its recipe reads as one.
+    pub fn cut_recipe(&self) -> Option<reel_core::CutRecipe> {
+        serde_json::from_str(self.recipe.as_deref()?).ok()
+    }
 }
 
 #[derive(Debug, Clone, FromRow, Serialize)]

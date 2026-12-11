@@ -203,7 +203,8 @@ pub async fn create_cut(
             None => None,
         }
         .unwrap_or(0.0);
-        let len = recipe.end.unwrap_or(whole).min(whole) - recipe.start.unwrap_or(0.0).max(0.0);
+        let (start, end) = recipe.range_on(whole);
+        let len = end - start.max(0.0);
         recipe.check_picture(len).map_err(AppError::BadRequest)?;
     }
     let recipe = recipe.settled();
