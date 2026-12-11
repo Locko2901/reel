@@ -87,6 +87,15 @@ impl Store {
         Ok(())
     }
 
+    pub async fn rendition_recipe(&self, id: &str, recipe: &str) -> Result<()> {
+        sqlx::query("UPDATE rendition SET recipe = ? WHERE id = ?")
+            .bind(recipe)
+            .bind(id)
+            .execute(&self.pool)
+            .await?;
+        Ok(())
+    }
+
     pub async fn rendition_reason(&self, id: &str, reason: &str) -> Result<()> {
         sqlx::query("UPDATE rendition SET reason = ? WHERE id = ?")
             .bind(reason)

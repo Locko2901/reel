@@ -19,6 +19,8 @@ pub struct Synth {
     pub audio_tracks: u32,
     /// Titles of the audio tracks, kept in an MKV.
     pub track_titles: Vec<String>,
+    /// Frames from one keyframe to the next; none is two seconds of them.
+    pub keyframe_every: Option<u32>,
 }
 
 impl Synth {
@@ -46,6 +48,7 @@ impl Synth {
             tone_db: 0.0,
             audio_tracks: 1,
             track_titles: Vec::new(),
+            keyframe_every: None,
         }
     }
     pub fn h264_1080p(seconds: f64, label: &str) -> Self {
@@ -126,7 +129,7 @@ impl Synth {
             s("-pix_fmt"),
             s("yuv420p"),
             s("-g"),
-            format!("{}", self.fps * 2),
+            format!("{}", self.keyframe_every.unwrap_or(self.fps * 2)),
         ]);
         if let Some(b) = self.bframes {
             a.extend([s("-bf"), b.to_string()]);
