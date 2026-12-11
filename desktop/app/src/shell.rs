@@ -942,6 +942,25 @@ mod tests {
     }
 
     #[test]
+    fn the_apps_pages_draw_the_servers_mark() {
+        let mark = include_str!("../../../web/templates/mark.html").trim();
+        let built = std::fs::read_to_string(
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../ui/assets/js/mark.js"),
+        )
+        .expect("build.rs writes the mark");
+        assert_eq!(built, format!("export const MARK = {mark:?};\n"));
+        for page in [
+            include_str!("../../ui/index.html"),
+            include_str!("../../ui/offline.html"),
+            include_str!("../../ui/setup.html"),
+            include_str!("../../ui/shell.js"),
+            include_str!("../../ui/setup.js"),
+        ] {
+            assert!(!page.contains("<svg class=\"mark\""), "a copy of the mark");
+        }
+    }
+
+    #[test]
     fn an_older_id_opens_the_page_that_holds_it_now() {
         for (old, standalone, now) in [
             ("obs", false, "capture"),

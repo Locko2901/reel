@@ -1,4 +1,5 @@
-//! Copies reel's stylesheet, fonts and shared scripts from web/assets into the app's pages.
+//! Copies reel's stylesheet, fonts and shared scripts from web/assets into the app's pages, and
+//! the reel mark from web/templates as a script of theirs.
 use std::path::Path;
 
 /// A marked block of reel.css on its own, which the app's pages keep under a server's stylesheet:
@@ -47,6 +48,15 @@ fn copy_assets() -> std::io::Result<()> {
             web.join("js").join(js).display()
         );
     }
+    let mark = root.join("../../web/templates/mark.html");
+    std::fs::write(
+        out.join("js").join("mark.js"),
+        format!(
+            "export const MARK = {:?};\n",
+            std::fs::read_to_string(&mark)?.trim()
+        ),
+    )?;
+    println!("cargo:rerun-if-changed={}", mark.display());
     for entry in std::fs::read_dir(web.join("fonts"))? {
         let entry = entry?;
         std::fs::copy(entry.path(), out.join("fonts").join(entry.file_name()))?;

@@ -146,6 +146,12 @@ const server = createServer((req, res) => {
     res.end(css.slice(css.indexOf(`/* ${block}:`), css.indexOf(`/* ${block} end */`)));
     return;
   }
+  if (want === '/assets/js/mark.js') {
+    // the reel mark as build.rs writes it for the app's pages
+    res.writeHead(200, { 'content-type': 'text/javascript' });
+    res.end(`export const MARK = ${JSON.stringify(readFileSync(join(root, 'web/templates/mark.html'), 'utf8').trim())};\n`);
+    return;
+  }
   const file =want.startsWith('/assets/') ? resolve(assets, `.${want.slice('/assets'.length)}`) : resolve(ui, `.${want}`);
   if (!(file.startsWith(ui) || file.startsWith(assets)) || !existsSync(file)) { res.writeHead(404); res.end(); return; }
   res.writeHead(200, { 'content-type': types[extname(file)] || 'application/octet-stream' });

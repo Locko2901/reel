@@ -3,8 +3,10 @@ import { setOn, switches } from './assets/js/switch.js';
 import { mouseWalk } from './assets/js/walk.js';
 import { appBar } from './assets/js/appbar.js';
 import { unsortedCount } from './nav.js';
+import { MARK } from './assets/js/mark.js';
 
 export { APP_SECTIONS, STANDALONE_ONLY } from './nav.js';
+export { MARK };
 
 switches();
 export const tauri = window.__TAURI__ || null;
@@ -221,7 +223,7 @@ export async function runSave(which) {
 export function header(page) {
   const cur = (p) => (p === page ? ' aria-current="page"' : '');
   return `<header class="top">
-  <a class="wordmark" href="#" data-page="/"><svg class="mark" viewBox="8.6 3 16.2 26" aria-hidden="true"><path d="M8.6 3L16 10.4V29H8.6Z"/><path class="arm" d="M8.6 3H24.8V10.4H16Z"/></svg>reel</a>
+  <a class="wordmark" href="#" data-page="/">${MARK}reel</a>
   <nav>
     <a href="#" data-page="/"${cur('library')}>Library</a>
     <a href="#" data-page="/collections"${cur('collections')}>Collections</a>
