@@ -149,8 +149,15 @@ dialog.games-dialog .add-body { display: flex; flex-direction: column; gap: var(
 .games-dialog .server-titles { padding: 6px 0 0; border-top: 1px solid var(--line); border-bottom: 0; }
 .summary { margin: 0 0 var(--s5); padding: 14px 16px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); color: var(--text-2); font-size: var(--fs-l); line-height: 1.5; }
 .summary b { color: var(--text); font-weight: 500; }
-.q-h { display: flex; align-items: baseline; gap: 10px; font-size: var(--fs-s); font-weight: 400; color: var(--text-3); margin: 0 0 6px 2px; white-space: normal; }
-.group > .q-h:not(:first-child) { margin-top: var(--s5); }
+/* A group whose name sits over its box: Essentials' groups, The OBS behind it over its two, and
+   Games and apps' list. The box is its body's; the name is a quiet one (.q-h) but for the list's. */
+.panel.q { background: none; border: 0; border-radius: 0; }
+.panel.q > .body { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); }
+.panel.q > header { display: flex; align-items: center; gap: var(--s2); min-height: 0; padding: 0; border: 0; }
+.panel.q > header.q-h { margin: var(--s5) 0 6px 2px; }
+.q-h h2 { font-size: var(--fs-s); font-weight: 400; color: var(--text-3); white-space: normal; }
+/* the icon takes no more height than the quiet name's line */
+.q-h button.tip-btn { margin-block: -3px; }
 .group.first .panel { margin-bottom: 0; }
 .hit-page { font-size: var(--fs-s); font-weight: 400; color: var(--text-3); margin: var(--s4) 0 6px 2px; }
 .group:not([hidden]) ~ .group .hit-page, .group .hit-page:first-child { margin-top: 0; }

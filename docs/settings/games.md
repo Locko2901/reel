@@ -129,6 +129,12 @@ its own settings. **The program** says when and how it came in, with **Show in f
 its **Class**, what **This program** does apart from it, and **Remove from the list**. [A program's
 page](../games-and-apps.md#a-programs-page) has the whole picture.
 
+### The program {#the-program}
+
+The group's line says when the program came into the list and how, such as from Steam, and **Show
+in folder** opens the folder its file is in. Its rows are below: **Name**, **File** or **Folder**,
+**In the library**, and on Windows **Clips are named**.
+
 ### Name {#name}
 
 What its clips and session recordings take: its name in Steam, or one guessed from its file, until
@@ -176,6 +182,12 @@ What the program is, as four cards; one click sorts it.
 
 [The classes](../games-and-apps.md#the-classes) has the table.
 
+### This program {#this-program}
+
+What this program does apart from its class, in the rows below: each is **As its class**, **On** or
+**Off**, and shows the line of where its value comes from, the one that counts in white. While the
+class is Ignored, the rows cannot be changed: an Ignored program does nothing.
+
 ### Replay buffer {#replay-buffer}
 
 This program's own setting for the replay buffer while it runs: **As its class**, **On** or **Off**.
@@ -183,9 +195,6 @@ On, the buffer runs while it runs, whatever its class, when [The replay
 buffer](essentials.md#obs-replay-buffer) runs only while a game runs. Off stops the buffer while it
 runs, whatever else runs beside it, for a heavy game that needs every bit of the PC; the Save key
 then plays the [No clip](clips.md#sounds-no-clip-enabled) sound.
-
-Each row of this group shows the line of where its value comes from, the one that counts in white.
-While the class is Ignored, the rows cannot be changed: an Ignored program does nothing.
 
 ### Record by itself {#record-by-itself}
 

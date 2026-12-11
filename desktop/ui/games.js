@@ -1,6 +1,7 @@
 // Settings, Games and apps: the list, a program's own page, Steam, adding one and renaming one.
 import { $, invoke, toast } from './shell.js';
 import { enhance } from './assets/js/tip.js';
+import { head } from './heads.js';
 
 const CLASS = { game: 'Game', not_a_game: 'Not a game', not_sorted: 'Not sorted yet', ignored: 'Ignored' };
 const CLASSES = ['game', 'not_a_game', 'not_sorted', 'ignored'];
@@ -261,9 +262,10 @@ function row(label, help, ctl, extra, docs) {
     h('div', { class: 'sctl' }, ctl));
 }
 
-function panel(title, desc, actions, ...body) {
+// A group of a program's page: its head, with a line the page fills beside the name when it has one.
+function panel(name, line, docs, live, actions, ...body) {
   return h('div', { class: 'panel' },
-    h('header', null, h('h2', null, title), desc ? h('span', { class: 'desc' }, desc) : null, actions ? h('div', { class: 'actions' }, actions) : null),
+    h('header', null, head(name, line, docs), live ? h('span', { class: 'desc' }, live) : null, actions ? h('div', { class: 'actions' }, actions) : null),
     ...body);
 }
 
@@ -321,9 +323,9 @@ function renderProgram() {
   const parts = [
     h('p', { class: 'crumb' }, h('a', { href: '#games', 'data-go': 'games' }, 'Games and apps'), h('span', { class: 'sep' }, '/'), h('span', null, e.name)),
     h('div', { class: 'program-title' }, h('h2', null, e.name), h('span', { class: 'muted small' }, [CLASS[e.class], ...owns].join(', '))),
-    panel('The program', cameWords(e), h('button', { class: 'small', type: 'button', onclick: () => invoke('open_folder', { path: String(e.path) }).catch(fail) }, 'Show in folder'),
+    panel('The program', 'its name, where it is on this PC, and its clips in the library', 'games#the-program', cameWords(e), h('button', { class: 'small', type: 'button', onclick: () => invoke('open_folder', { path: String(e.path) }).catch(fail) }, 'Show in folder'),
       h('div', { class: 'body flush' }, programRows)),
-    panel('Class', 'what it is; its own settings below change what the class gives it', null, cards),
+    panel('Class', 'what it is; its own settings below change what the class gives it', 'games#class', null, null, cards),
   ];
   const ownRows = behaviours().map((b) => {
     const own = e.own[b.key];
@@ -332,7 +334,7 @@ function renderProgram() {
     const label = h('b', null, b.row, own !== 'as_class' ? h('span', { class: 'badge own' }, 'own setting') : null);
     return h('div', { class: 'srow', 'data-own': b.key }, h('div', { class: 'slabel' }, label, h('span', { class: 'shelp', 'data-docs': OWN_DOCS[b.key] }, b.help), trace(e, b)), h('div', { class: 'sctl' }, tri));
   });
-  parts.push(panel('This program', 'each as its class, or on or off for this program alone', null, h('div', { class: 'body flush' }, ownRows)));
+  parts.push(panel('This program', 'each as its class, or on or off for this program alone', 'games#this-program', null, null, h('div', { class: 'body flush' }, ownRows)));
   parts.push(h('div', { class: 'row remove-row' },
     h('button', { class: 'small quiet', type: 'button', onclick: () => remove(e) }, 'Remove from the list'),
     h('span', { class: 'muted small' }, removeWords(e))));

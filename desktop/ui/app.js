@@ -3,6 +3,7 @@ import { $, $$, APP_SECTIONS, STANDALONE_ONLY, applyShape, goServer, invoke, lis
 import { NAV, unsortedCount } from './nav.js';
 import { isOn, setOn } from './assets/js/switch.js';
 import { bindTips, enhance, tipHit, tipHitsOff } from './assets/js/tip.js';
+import { heads } from './heads.js';
 import { keycaps, recorder, recordersOffOnLeave } from './hotkeys.js';
 import { noiseHelp, noiseOptions, ownMicWords } from './noise.js';
 import { ensureOption, takenWords } from './inobs.js';
@@ -287,6 +288,7 @@ function sections() {
     h.textContent = PAGE[g.dataset.appSection];
     g.prepend(h);
   }
+  heads(body);
   enhance(body);
   // on Linux, Essentials' Save a clip keeps the note's warning in sight and its how in the tip
   const saveTip = $('#g-first .srow[data-key="hotkeys.save"] .tip');
@@ -886,7 +888,7 @@ function renderBundled() {
       enc.querySelector('option[value="obs_x264"]').before(new Option('VAAPI H.264 (AMD, Intel)', 'ffmpeg_vaapi_tex'));
       enc.value = settings ? settings.obs.setup.encoder || was : was;
     }
-    $('#bundled-title').textContent = 'reel\'s own OBS';
+    $('#bundled-panel h2').textContent = 'reel\'s own OBS';
     $('#bundled-use-label').textContent = 'Run a second OBS of reel\'s';
     $('#bundled-use-help').textContent = `${status.obs_which.replace(/^t/, 'T')}, run a second time with settings of its own: started with the app, in its own tray icon, set up by reel; your own OBS and its settings stay as they are. Off, the app connects to your own OBS as below`;
     $('#game-app-help').textContent = 'obs-vkcapture\'s capture of a Vulkan or OpenGL game started with obs-gamecapture, over the screen';

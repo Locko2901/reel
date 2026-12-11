@@ -941,6 +941,104 @@ mod tests {
         }
     }
 
+    /// The value of attribute `name` in the tag `tag` starts with.
+    fn attr<'a>(tag: &'a str, name: &str) -> Option<&'a str> {
+        let tag = &tag[..tag.find('>').unwrap_or(tag.len())];
+        tag.split(&format!(" {name}=\""))
+            .nth(1)
+            .and_then(|v| v.split('"').next())
+    }
+
+    /// The first `n` arguments of a script's call, `call('a', 'b', ...)`, as far as they are
+    /// quoted words.
+    fn literals(args: &str, n: usize) -> Vec<String> {
+        let mut out = Vec::new();
+        let mut rest = args;
+        while out.len() < n {
+            let Some(body) = rest.strip_prefix('\'') else {
+                break;
+            };
+            let mut word = String::new();
+            let mut end = None;
+            let mut chars = body.char_indices();
+            while let Some((i, c)) = chars.next() {
+                match c {
+                    '\\' => word.extend(chars.next().map(|(_, e)| e)),
+                    '\'' => {
+                        end = Some(i + 1);
+                        break;
+                    }
+                    _ => word.push(c),
+                }
+            }
+            let Some(end) = end else {
+                break;
+            };
+            out.push(word);
+            rest = body[end..].trim_start_matches([',', ' ']);
+        }
+        out
+    }
+
+    /// Every tab line and group head of the app's own pages has the words behind its question
+    /// mark and its place in the docs (crates/server's every_tip_lands_on_its_entry holds every
+    /// place to a heading there). A head is written one way, `<header data-name data-line
+    /// data-docs>`, and heads.js makes its name and its words.
+    #[test]
+    fn every_tab_and_group_of_the_apps_pages_has_words_behind_its_question_mark() {
+        let page = include_str!("../../ui/index.html");
+        let mut tabs = 0;
+        for at in page.split("<p class=\"section-line\"").skip(1) {
+            let name = attr(at, "data-name").unwrap_or_default();
+            assert!(!name.is_empty(), "a tab line without its page's name");
+            let words = at[at.find('>').unwrap() + 1..].split('<').next().unwrap();
+            assert!(!words.trim().is_empty(), "{name}'s tab line has no words");
+            assert!(
+                attr(at, "data-docs").is_some_and(|d| !d.is_empty()),
+                "{name}'s tab line has no place in the docs"
+            );
+            assert!(attr(at, "data-standalone-text") != Some(""), "{name}");
+            tabs += 1;
+        }
+        assert_eq!(
+            tabs,
+            page.matches("<div class=\"group").count(),
+            "a tab line for each page"
+        );
+        let mut heads = 0;
+        for at in page.split("<header").skip(1) {
+            let head = &at[..at.find("</header>").expect("the head ends")];
+            let name = attr(at, "data-name").unwrap_or_default();
+            assert!(!name.is_empty(), "a group's head without its name: {head}");
+            for a in ["data-line", "data-docs"] {
+                assert!(attr(at, a).is_some_and(|v| !v.is_empty()), "{name}: {a}");
+            }
+            for a in ["data-standalone-name", "data-standalone-line"] {
+                assert!(attr(at, a) != Some(""), "{name}: {a}");
+            }
+            assert!(
+                !head.contains("<h2"),
+                "{name}'s head writes its name itself: heads.js makes it"
+            );
+            heads += 1;
+        }
+        assert!(heads >= 40, "{heads} heads");
+        // a program's page under Games and apps, which the script builds
+        let js = include_str!("../../ui/games.js");
+        let groups: Vec<Vec<String>> = js
+            .split("panel('")
+            .skip(1)
+            .map(|call| literals(&format!("'{call}"), 3))
+            .collect();
+        assert_eq!(groups.len(), 3, "{groups:?}");
+        for g in &groups {
+            assert!(
+                g.len() == 3 && g.iter().all(|w| !w.is_empty()) && g[2].contains('#'),
+                "a group of a program's page: its name, its words and its place, {g:?}"
+            );
+        }
+    }
+
     #[test]
     fn the_apps_pages_draw_the_servers_mark() {
         let mark = include_str!("../../../web/templates/mark.html").trim();
