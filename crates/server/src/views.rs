@@ -417,12 +417,15 @@ pub struct VersionView {
     pub deletable: bool,
     /// Where it lies on the original, in seconds; none when its recipe does not say.
     pub range: Option<(f64, f64)>,
+    /// A cut's recipe, when it reads.
+    pub recipe: Option<reel_core::CutRecipe>,
 }
 
 /// `whole` is the original's length, where a cut without an end ends.
 pub fn version_view(r: &Rendition, current_id: Option<&str>, whole: f64) -> VersionView {
     let mut parts = Vec::new();
     let mut range = (r.kind == "master").then_some((0.0, whole));
+    let mut recipe = None;
     if let Some(d) = r.duration {
         parts.push(format::duration(d));
     }
@@ -430,10 +433,7 @@ pub fn version_view(r: &Rendition, current_id: Option<&str>, whole: f64) -> Vers
         parts.push(format::size(s as u64));
     }
     if r.kind == "cut" {
-        let recipe = r
-            .recipe
-            .as_deref()
-            .and_then(|x| serde_json::from_str::<reel_core::CutRecipe>(x).ok());
+        recipe = r.cut_recipe();
         if let Some(recipe) = &recipe {
             range = Some(recipe.range_on(whole));
             let len = r.duration.unwrap_or(0.0);
@@ -446,7 +446,7 @@ pub fn version_view(r: &Rendition, current_id: Option<&str>, whole: f64) -> Vers
                 recipe.describe_cut(len)
             });
         }
-        let audio = recipe.map(|x| x.audio_changed()).unwrap_or(false);
+        let audio = recipe.as_ref().is_some_and(|x| x.audio_changed());
         parts.push(match (r.video_copied == 1, audio) {
             (true, false) => "stream copy".into(),
             (true, true) => "video copied".into(),
@@ -476,6 +476,7 @@ pub fn version_view(r: &Rendition, current_id: Option<&str>, whole: f64) -> Vers
         download_url: format!("/media/renditions/{}/download", r.id),
         deletable: r.kind == "cut" && r.is_ready() && !current,
         range,
+        recipe,
     }
 }
 

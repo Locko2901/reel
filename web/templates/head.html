@@ -1,4 +1,4 @@
-{#- A Settings group's name and the words behind its question mark, with their place in the docs; the template around it keeps the header and any buttons. #}
-{%- macro head(name, line, docs, mark = false) -%}
-<h2{% if mark %} class="about-name"{% endif %}>{% if mark %}{% include "mark.html" %}{% endif %}{{ name }}</h2><span class="desc" data-docs="{{ docs }}">{{ line }}</span>
+{#- A Settings group's name and the words behind its question mark, with their place in the docs (in sight without `tip`); the template around it keeps the header and any buttons. #}
+{%- macro head(name, line, docs, mark = false, tip = true) -%}
+<h2{% if mark %} class="about-name"{% endif %}>{% if mark %}{% include "mark.html" %}{% endif %}{{ name }}</h2><span class="desc"{% if tip %} data-docs="{{ docs }}"{% endif %}>{{ line }}</span>
 {%- endmacro -%}

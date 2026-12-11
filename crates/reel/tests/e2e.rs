@@ -1013,6 +1013,124 @@ async fn cuts_copy_on_keyframes_reencode_between_and_mute() {
         Some(1.0)
     );
 }
+/// The md5 of the frame a file shows `n`th, decoded.
+fn shown_frame_md5(ffmpeg: &str, path: &std::path::Path, n: u32) -> String {
+    let out = std::process::Command::new(ffmpeg)
+        .args(["-v", "error", "-i"])
+        .arg(path)
+        .args(["-map", "0:v:0", "-vf"])
+        .arg(format!("select=eq(n\\,{n})"))
+        .args([
+            "-fps_mode",
+            "passthrough",
+            "-frames:v",
+            "1",
+            "-f",
+            "md5",
+            "-",
+        ])
+        .output()
+        .expect("ffmpeg runs");
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    String::from_utf8_lossy(&out.stdout).trim().to_string()
+}
+
+/// A file's video packets, and how many of them it never shows (before its start).
+fn video_packets(ffprobe: &str, path: &std::path::Path) -> (usize, usize) {
+    let out = std::process::Command::new(ffprobe)
+        .args(["-v", "error", "-select_streams", "v:0", "-show_entries"])
+        .args(["packet=pts_time,flags", "-of", "csv=p=0"])
+        .arg(path)
+        .output()
+        .expect("ffprobe runs");
+    let text = String::from_utf8_lossy(&out.stdout);
+    let rows: Vec<&str> = text.lines().filter(|l| !l.is_empty()).collect();
+    let hidden = rows
+        .iter()
+        .filter(|l| {
+            let mut f = l.split(',');
+            let pts: f64 = f.next().unwrap_or("").parse().unwrap_or(0.0);
+            pts < 0.0 || f.next().unwrap_or("").contains('D')
+        })
+        .count();
+    (rows.len(), hidden)
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_copied_cut_starts_on_its_keyframe_at_a_time_milliseconds_round() {
+    let Some(env) = start(AuthMode::Single, vec![]).await else {
+        return;
+    };
+    let (ff, fp) = ffmpeg_paths().expect("ffmpeg");
+    // at 60 fps a keyframe every 61 frames: 1.016667 s rounds up to 1.017, 2.033333 down
+    let spec = Synth {
+        fps: 60,
+        keyframe_every: Some(61),
+        ..Synth::small(6.0, "odd keyframes")
+    };
+    env.synth("odd keyframes.mp4", spec).await;
+    let clip = env.wait_ready(Duration::from_secs(90)).await;
+    let master = env
+        .store()
+        .rendition(clip.master_id.as_deref().unwrap())
+        .await
+        .unwrap()
+        .unwrap();
+    let master_path = env.ctx.config().abs(master.path.as_deref().unwrap());
+    let kf = env.ctx.ff.keyframes(&master_path).await.unwrap();
+    let ms = |k: f64| (k * 1000.0).round() / 1000.0;
+    let up = *kf
+        .iter()
+        .find(|k| ms(**k) > **k + 1e-7)
+        .unwrap_or_else(|| panic!("no keyframe rounds up: {kf:?}"));
+    let down = *kf
+        .iter()
+        .find(|k| **k > 0.0 && ms(**k) < **k - 1e-7)
+        .unwrap_or_else(|| panic!("no keyframe rounds down: {kf:?}"));
+    let frame = |t: f64| (t * 60.0).round() as u32;
+    assert_ne!(
+        shown_frame_md5(&ff, &master_path, frame(up)),
+        shown_frame_md5(&ff, &master_path, frame(up) + 1),
+        "one frame is told from the next"
+    );
+    for (asked, keyframe, what) in [
+        (up, up, "on a keyframe milliseconds round up"),
+        (down, down, "on a keyframe milliseconds round down"),
+        (up + 0.004, up, "typed within a frame of a keyframe"),
+    ] {
+        let cut = cut_with(
+            &env,
+            &clip.id,
+            serde_json::json!({ "start": asked, "end": 4.5 }),
+        )
+        .await;
+        assert_eq!(cut.video_copied, 1, "{what}: a stream copy");
+        let recipe: reel_core::CutRecipe =
+            serde_json::from_str(cut.recipe.as_deref().unwrap()).unwrap();
+        assert_eq!(
+            recipe.start,
+            Some(keyframe),
+            "{what}: the recipe keeps the start the cut has"
+        );
+        assert_eq!(recipe.end, Some(4.5), "{what}: the end as asked");
+        let cut_path = env.ctx.config().abs(cut.path.as_deref().unwrap());
+        assert_eq!(
+            shown_frame_md5(&ff, &cut_path, 0),
+            shown_frame_md5(&ff, &master_path, frame(keyframe)),
+            "{what}: the cut shows the keyframe at {keyframe} first"
+        );
+        let (packets, hidden) = video_packets(&fp, &cut_path);
+        assert_eq!(
+            hidden, 0,
+            "{what}: no frames before the keyframe in the file ({packets} packets)"
+        );
+    }
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn each_version_on_the_clip_page_carries_its_range_on_the_original() {
     let Some(env) = start(AuthMode::Single, vec![]).await else {
@@ -1036,7 +1154,7 @@ async fn each_version_on_the_clip_page_carries_its_range_on_the_original() {
         serde_json::json!({ "start": 2.0, "end": 3.5 }),
     )
     .await;
-    let (s, page) = text_of(&env, &format!("/clips/{}", clip.id)).await;
+    let (s, page) = page_text(&env, &format!("/clips/{}", clip.id)).await;
     assert_eq!(s, 200);
     let range = |rid: &str| {
         let at = page
@@ -2367,7 +2485,7 @@ async fn a_clip_makes_an_animated_gif_and_webp_once() {
             .status(),
         400
     );
-    let (_, page) = text_of(&env, &format!("/clips/{}", clip.id)).await;
+    let (_, page) = page_text(&env, &format!("/clips/{}", clip.id)).await;
     assert!(page.contains(r#"id="anim-format""#) && page.contains(r#""gif-480-12":["#));
 
     let (gone, _) = reel_pipeline::housekeeping::trim_discord_copies(&env.ctx, 0)
@@ -2993,7 +3111,7 @@ async fn a_montage_part_snaps_to_its_own_versions_keyframes() {
         kept.exists(),
         "kept next to the file, as the clip page keeps them"
     );
-    let (_, page) = text_of(&env, &format!("/clips/{}", clip.id)).await;
+    let (_, page) = page_text(&env, &format!("/clips/{}", clip.id)).await;
     let on_page = page
         .split(r#"<script type="application/json" id="kf-json">"#)
         .nth(1)
@@ -3044,7 +3162,7 @@ async fn a_montage_part_snaps_to_its_own_versions_keyframes() {
     let (s, _) = get_json(&env, &format!("/api/renditions/{anim}/keyframes")).await;
     assert_eq!(s, 404, "an animated picture is no version");
 
-    let (s, page) = text_of(&env, &format!("/montage?clips={},{}", ids[0], ids[1])).await;
+    let (s, page) = page_text(&env, &format!("/montage?clips={},{}", ids[0], ids[1])).await;
     assert_eq!(s, 200);
     assert!(
         page.contains(&format!(r#"data-id="{}" data-rid="{cut_id}""#, ids[0])),
@@ -3521,7 +3639,7 @@ async fn the_stats_page_counts_games_months_and_watched_links() {
             .await
             .unwrap();
     }
-    let (status, page) = text_of(&env, "/stats").await;
+    let (status, page) = page_text(&env, "/stats").await;
     assert_eq!(status, 200);
     assert!(page.contains("3 clips,"), "the totals");
     let vr = page
@@ -3537,7 +3655,7 @@ async fn the_stats_page_counts_games_months_and_watched_links() {
     if views.first().is_some_and(|l| l.views > 0) {
         assert!(page.contains("for the group"), "the watched link's row");
     }
-    let (_, lib) = text_of(&env, "/").await;
+    let (_, lib) = page_text(&env, "/").await;
     assert!(lib.contains(r#"href="/stats""#), "the library leads there");
 }
 
@@ -3701,7 +3819,7 @@ async fn a_montage_puts_clips_of_two_sizes_in_one_new_clip() {
         .map(|c| c.unwrap().unwrap().current_id)
         .collect();
     assert_eq!(before, after, "the sources are untouched");
-    let (_, page) = text_of(&env, &format!("/clips/{}", made.id)).await;
+    let (_, page) = page_text(&env, &format!("/clips/{}", made.id)).await;
     let listed = page.find("a montage of ").expect("its sources on its page");
     let first = page[listed..].find(&format!("/clips/{}", ids[2])).unwrap();
     let last = page[listed..].find(&format!("/clips/{}", ids[1])).unwrap();
@@ -3711,9 +3829,9 @@ async fn a_montage_puts_clips_of_two_sizes_in_one_new_clip() {
     for id in &ids {
         env.store().add_to_collection(&set.id, id).await.unwrap();
     }
-    let (_, set_page) = text_of(&env, &format!("/collections/{}", set.id)).await;
+    let (_, set_page) = page_text(&env, &format!("/collections/{}", set.id)).await;
     assert!(set_page.contains(&format!(r#"href="/montage?set={}""#, set.id)));
-    let (status, montage_page) = text_of(&env, &format!("/montage?set={}", set.id)).await;
+    let (status, montage_page) = page_text(&env, &format!("/montage?set={}", set.id)).await;
     assert_eq!(status, 200);
     assert_eq!(montage_page.matches("class=\"montage-part\"").count(), 3);
 }
@@ -3827,14 +3945,14 @@ async fn the_montage_editor_trims_fades_frames_and_replaces() {
         probe.duration
     );
 
-    let (status, page) = text_of(&env, &format!("/montage?from={}", made.id)).await;
+    let (status, page) = page_text(&env, &format!("/montage?from={}", made.id)).await;
     assert_eq!(status, 200);
     assert!(page.contains("Edit the montage"));
     assert!(page.contains(r#"data-join="fade""#) && page.contains(r#"data-shape="tall""#));
     assert!(page.contains(r#"data-fill="true""#) && page.contains(r#"data-even="false""#));
     assert!(page.contains(r#"data-start="1""#) && page.contains(r#"data-end="3.5""#));
     assert!(page.contains(&format!(r#"id="m-replace" data-id="{}""#, made.id)));
-    let (_, clip_page) = text_of(&env, &format!("/clips/{}", made.id)).await;
+    let (_, clip_page) = page_text(&env, &format!("/clips/{}", made.id)).await;
     assert!(clip_page.contains(&format!(r#"href="/montage?from={}""#, made.id)));
 
     let (status, d) =
@@ -3952,7 +4070,7 @@ async fn a_cut_is_framed_tall_or_square_and_fades_in_and_out() {
     let recipe: reel_core::CutRecipe =
         serde_json::from_str(tall.recipe.as_deref().unwrap()).unwrap();
     assert_eq!(recipe.reframe.unwrap().x, 0.25);
-    let (_, page) = text_of(&env, &format!("/clips/{}", clip.id)).await;
+    let (_, page) = page_text(&env, &format!("/clips/{}", clip.id)).await;
     assert!(
         page.contains(r#""reframe":{"shape":"tall","x":0.25}"#),
         "the cut's frame for the editor"
@@ -4000,18 +4118,6 @@ async fn a_game_is_a_collection_by_itself_and_its_link_follows_the_game() {
             .await
         }
     };
-    let get = |path: String| {
-        let env = &env;
-        async move {
-            let r = env
-                .client
-                .get(format!("{}{path}", env.base))
-                .send()
-                .await
-                .unwrap();
-            (r.status().as_u16(), r.text().await.unwrap())
-        }
-    };
     let first = ingest("VRChat 2026.10.01 - 20.00.00.DVR.mp4").await;
     let other = ingest("Valorant 2026.10.02 - 20.00.00.DVR.mp4").await;
     assert_eq!(first.game.as_deref(), Some("VRChat"));
@@ -4031,12 +4137,12 @@ async fn a_game_is_a_collection_by_itself_and_its_link_follows_the_game() {
         .expect("VRChat is a collection by itself");
     assert_eq!((vr.collection.name.as_str(), vr.clips), ("VRChat", 1));
     let vr_id = vr.collection.id.clone();
-    let (_, list) = get("/collections".into()).await;
+    let (_, list) = page_text(&env, "/collections").await;
     assert!(
         list.contains(&format!(r#"href="/collections/{vr_id}""#))
             && list.contains(r#"<span class="badge">automatic</span>"#)
     );
-    let (_, page) = get(format!("/collections/{vr_id}")).await;
+    let (_, page) = page_text(&env, &format!("/collections/{vr_id}")).await;
     assert!(
         page.contains(&format!(r#"data-id="{}""#, first.id)),
         "its page lists the clip with the game"
@@ -4049,7 +4155,7 @@ async fn a_game_is_a_collection_by_itself_and_its_link_follows_the_game() {
         page.contains("new ones included"),
         "the link's words say it follows the game"
     );
-    let (_, clip_page) = get(format!("/clips/{}", first.id)).await;
+    let (_, clip_page) = page_text(&env, &format!("/clips/{}", first.id)).await;
     assert!(clip_page.contains(&format!(
         r#"Also in <a href="/collections/{vr_id}">VRChat</a>"#
     )));
@@ -4098,18 +4204,18 @@ async fn a_game_is_a_collection_by_itself_and_its_link_follows_the_game() {
     let url = link["url"].as_str().unwrap();
     let path = url[url.find("/c/").unwrap()..].to_string();
     let tiles = |html: &str| html.matches(r#"class="card""#).count();
-    let (code, public) = get(path.clone()).await;
+    let (code, public) = page_text(&env, &path).await;
     assert_eq!((code, tiles(&public)), (200, 1));
 
     let later = ingest("VRChat 2026.10.03 - 20.00.00.DVR.mp4").await;
-    let (_, public) = get(path.clone()).await;
+    let (_, public) = page_text(&env, &path).await;
     assert_eq!(
         tiles(&public),
         2,
         "a clip added after the link was made is on it"
     );
     assert!(public.contains(&format!("{path}/{}", later.id)));
-    let (code, _) = get(format!("{path}/{}", later.id)).await;
+    let (code, _) = page_text(&env, &format!("{path}/{}", later.id)).await;
     assert_eq!(code, 200, "and plays under it");
 
     env.store()
@@ -4122,7 +4228,7 @@ async fn a_game_is_a_collection_by_itself_and_its_link_follows_the_game() {
         "its game changed and it left VRChat"
     );
     assert_eq!(game_set("valorant").await.unwrap().clips, 2, "for Valorant");
-    let (code, _) = get(format!("{path}/{}", first.id)).await;
+    let (code, _) = page_text(&env, &format!("{path}/{}", first.id)).await;
     assert_eq!(code, 404, "and no longer plays under VRChat's link");
 
     env.store().set_clip_game(&later.id, None).await.unwrap();
@@ -4130,15 +4236,15 @@ async fn a_game_is_a_collection_by_itself_and_its_link_follows_the_game() {
         game_set("vrchat").await.is_none(),
         "a game whose last clip went drops out"
     );
-    let (_, list) = get("/collections".into()).await;
+    let (_, list) = page_text(&env, "/collections").await;
     assert!(!list.contains(&format!("/collections/{vr_id}")));
-    let (code, _) = get(path.clone()).await;
+    let (code, _) = page_text(&env, &path).await;
     assert_eq!(code, 404, "its link answers as a revoked one does");
     env.store()
         .set_clip_game(&later.id, Some("VRChat"))
         .await
         .unwrap();
-    let (code, public) = get(path.clone()).await;
+    let (code, public) = page_text(&env, &path).await;
     assert_eq!(
         (code, tiles(&public)),
         (200, 1),
@@ -11013,20 +11119,8 @@ async fn a_link_opened_before_its_preview_is_made_says_it_is_being_prepared() {
     )
     .await;
     assert_eq!(s, 200, "{link}");
-    let page = |token: String| {
-        let env = &env;
-        async move {
-            let r = env
-                .client
-                .get(format!("{}/s/{token}", env.base))
-                .send()
-                .await
-                .unwrap();
-            (r.status().as_u16(), r.text().await.unwrap())
-        }
-    };
     let token = link["token"].as_str().unwrap().to_string();
-    let (s, html) = page(token.clone()).await;
+    let (s, html) = page_text(&env, &format!("/s/{token}")).await;
     assert_eq!(s, 503);
     assert!(
         html.contains("<strong>This clip is still being prepared.</strong>")
@@ -11042,7 +11136,7 @@ async fn a_link_opened_before_its_preview_is_made_says_it_is_being_prepared() {
         .hold_heavy
         .store(false, std::sync::atomic::Ordering::SeqCst);
     env.wait_no_jobs(Duration::from_secs(120)).await;
-    let (s, _) = page(token.clone()).await;
+    let (s, _) = page_text(&env, &format!("/s/{token}")).await;
     assert_eq!(s, 200, "the page plays once the preview is made");
     let r = env
         .client
@@ -11055,7 +11149,7 @@ async fn a_link_opened_before_its_preview_is_made_says_it_is_being_prepared() {
         .await
         .unwrap();
     assert_eq!(r.status(), 200);
-    let (s, html) = page(token).await;
+    let (s, html) = page_text(&env, &format!("/s/{token}")).await;
     assert_eq!(s, 404);
     assert!(
         html.contains("<strong>This link has been retired.</strong>")
@@ -11253,7 +11347,7 @@ async fn the_cap_on_a_server_spares_collections_and_takes_linked_clips_last() {
         "{}",
         line(1000).await
     );
-    let (_, page) = text_of(&env, "/settings/storage").await;
+    let (_, page) = page_text(&env, "/settings/storage").await;
     assert!(
         page.contains("The library holds") && page.contains("and no cap."),
         "the cap's line on the settings page"
@@ -11287,7 +11381,7 @@ async fn the_cap_on_a_server_spares_collections_and_takes_linked_clips_last() {
         .await
         .unwrap();
     assert_ne!(r.status(), 200, "a trashed clip's link stops");
-    let (_, trash) = text_of(&env, "/trash").await;
+    let (_, trash) = page_text(&env, "/trash").await;
     assert_eq!(trash.matches("by the library cap").count(), 2);
     let n = wait_note(&got, |n| n.2["event"] == "library_cap").await;
     assert!(
@@ -13343,19 +13437,7 @@ async fn games_filter_the_library_and_a_collection_has_a_page_and_a_link() {
         )
         .await;
     }
-    let get = |path: String| {
-        let env = &env;
-        async move {
-            let r = env
-                .client
-                .get(format!("{}{path}", env.base))
-                .send()
-                .await
-                .unwrap();
-            (r.status().as_u16(), r.text().await.unwrap())
-        }
-    };
-    let (_, library) = get("/".into()).await;
+    let (_, library) = page_text(&env, "/").await;
     assert!(
         library.contains(
             r#"data-game="valorant"> <span>Valorant</span> <span class="count">2</span>"#
@@ -13421,7 +13503,7 @@ async fn games_filter_the_library_and_a_collection_has_a_page_and_a_link() {
             200
         );
     }
-    let (_, library) = get("/".into()).await;
+    let (_, library) = page_text(&env, "/").await;
     assert!(
         library.contains(&format!(
             r#"data-set="{set_id}"> <span>Best of</span> <span class="count">2</span>"#
@@ -13433,21 +13515,21 @@ async fn games_filter_the_library_and_a_collection_has_a_page_and_a_link() {
         2,
         "the cards carry their collections"
     );
-    let (_, clip_page) = get(format!("/clips/{}", ids[0])).await;
+    let (_, clip_page) = page_text(&env, &format!("/clips/{}", ids[0])).await;
     assert!(
         clip_page.contains(&format!(
             r#"data-set="{set_id}" checked> <span>Best of</span>"#
         )),
         "ticked on the clip page"
     );
-    let (s, page) = get(format!("/collections/{set_id}")).await;
+    let (s, page) = page_text(&env, &format!("/collections/{set_id}")).await;
     assert_eq!(s, 200);
     assert!(
         page.contains(&format!("/clips/{}", ids[0]))
             && !page.contains(&format!("/clips/{}", ids[1])),
         "its own page lists its clips"
     );
-    assert!(get("/collections".into()).await.1.contains("2 clips"));
+    assert!(page_text(&env, "/collections").await.1.contains("2 clips"));
 
     let (s, link) = api(
         reqwest::Method::POST,
@@ -13621,7 +13703,10 @@ async fn games_filter_the_library_and_a_collection_has_a_page_and_a_link() {
         .0,
         200
     );
-    assert!(get("/collections".into()).await.1.contains("Best of 2026"));
+    assert!(page_text(&env, "/collections")
+        .await
+        .1
+        .contains("Best of 2026"));
     assert_eq!(
         api(
             reqwest::Method::DELETE,
@@ -13632,7 +13717,10 @@ async fn games_filter_the_library_and_a_collection_has_a_page_and_a_link() {
         .0,
         200
     );
-    assert_eq!(get(format!("/collections/{set_id}")).await.0, 404);
+    assert_eq!(
+        page_text(&env, &format!("/collections/{set_id}")).await.0,
+        404
+    );
     assert!(
         env.store().clip(&ids[2]).await.unwrap().is_some(),
         "the clips stay"
@@ -16461,19 +16549,9 @@ async fn the_cap_signs_what_it_sends_to_the_trash() {
         .await
         .unwrap();
     assert_eq!(n, 1);
-    let (_, page) = text_of(&env, "/trash").await;
+    let (_, page) = page_text(&env, "/trash").await;
     assert!(page.contains("by the library cap"), "{page}");
     assert!(page.contains(&clip.title));
-}
-
-async fn text_of(env: &Env, path: &str) -> (u16, String) {
-    let r = env
-        .client
-        .get(format!("{}{path}", env.base))
-        .send()
-        .await
-        .unwrap();
-    (r.status().as_u16(), r.text().await.unwrap())
 }
 
 #[tokio::test(flavor = "multi_thread")]

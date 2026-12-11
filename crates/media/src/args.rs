@@ -384,18 +384,25 @@ pub enum CutAudio<'a> {
     File(&'a Path),
 }
 
+/// A time to the microsecond, the finest ffmpeg reads. Rounded to the millisecond, a start on
+/// a 60 fps keyframe at 10.166667 s seeks past it (a frame late) and one at 8.133333 s before
+/// it (from the keyframe before, its frames hidden in the file).
+fn exact_time(t: f64) -> String {
+    format!("{t:.6}")
+}
+
 fn trim_args(recipe: &CutRecipe) -> (Vec<String>, Vec<String>) {
     let mut before = vec![];
     if let Some(start) = recipe.start {
         if start > 0.0 {
-            before.extend([s("-ss"), format!("{start:.3}")]);
+            before.extend([s("-ss"), exact_time(start)]);
         }
     }
     let mut after = vec![];
     if let Some(end) = recipe.end {
         let start = recipe.start.unwrap_or(0.0).max(0.0);
         let len = (end - start).max(0.1);
-        after.extend([s("-t"), format!("{len:.3}")]);
+        after.extend([s("-t"), exact_time(len)]);
     }
     (before, after)
 }
@@ -1686,7 +1693,7 @@ mod tests {
         let c = cut(&r, true, &sw, Path::new("m.mp4"), CutAudio::Copy(0)).join(" ");
         assert_eq!(
             c,
-            "-ss 8.500 -i m.mp4 -t 47.500 -map 0:v:0 -map 0:a:0? -c:v copy -c:a copy -map_metadata -1 -movflags +faststart -f mp4"
+            "-ss 8.500000 -i m.mp4 -t 47.500000 -map 0:v:0 -map 0:a:0? -c:v copy -c:a copy -map_metadata -1 -movflags +faststart -f mp4"
         );
         let e = cut(&r, false, &sw, Path::new("m.mp4"), CutAudio::Copy(0)).join(" ");
         assert!(e.contains("-c:v libx264"));
@@ -1699,7 +1706,9 @@ mod tests {
         )
         .join(" ");
         assert!(
-            q.contains("-hwaccel qsv -hwaccel_output_format qsv -c:v h264_qsv -ss 8.500 -i m.mp4"),
+            q.contains(
+                "-hwaccel qsv -hwaccel_output_format qsv -c:v h264_qsv -ss 8.500000 -i m.mp4"
+            ),
             "{q}"
         );
         assert!(q.contains("-vf vpp_qsv=format=nv12"));
@@ -1709,6 +1718,41 @@ mod tests {
         };
         let m = cut(&muted, true, &sw, Path::new("m.mp4"), CutAudio::None).join(" ");
         assert!(m.contains("-an") && !m.contains("0:a"), "{m}");
+    }
+
+    #[test]
+    fn a_cut_on_a_60_fps_keyframe_passes_its_time_to_the_microsecond() {
+        // keyframes every 122 frames: 8.133333 rounds down to 8.133, 10.166667 up to 10.167
+        for (start, ss, t) in [
+            (8.133333, "8.133333", "6.100000"),
+            (10.166667, "10.166667", "4.066666"),
+        ] {
+            let r = CutRecipe {
+                start: Some(start),
+                end: Some(14.233333),
+                ..Default::default()
+            };
+            let (before, after) = trim_args(&r);
+            assert_eq!(before, ["-ss", ss]);
+            assert_eq!(
+                after,
+                ["-t", t],
+                "to the keyframe at 14.233333 and not past it"
+            );
+            let sw = enc(HwBackend::Software, None);
+            for copy in [true, false] {
+                let a = cut(&r, copy, &sw, Path::new("m.mp4"), CutAudio::Copy(0)).join(" ");
+                assert!(a.contains(&format!("-ss {ss} -i m.mp4 -t {t} ")), "{a}");
+            }
+        }
+        let from_start = CutRecipe {
+            end: Some(8.133333),
+            ..Default::default()
+        };
+        assert_eq!(
+            trim_args(&from_start),
+            (vec![], vec![s("-t"), s("8.133333")])
+        );
     }
 
     #[test]
@@ -1813,7 +1857,7 @@ mod tests {
         };
         assert_eq!(
             loudnorm_pass(&r, Path::new("m.mp4"), &[(0, 0.0), (2, -6.0)], FIRST_AIM).join(" "),
-            "-ss 2.000 -i m.mp4 -t 5.000 -filter_complex [0:a:0]volume=0.0dB[t0];[0:a:2]volume=-6.0dB[t2];[t0][t2]amix=inputs=2:normalize=0:duration=longest,loudnorm=I=-16.0:TP=-1.50:LRA=20.0:print_format=json[out] -map [out] -f null -"
+            "-ss 2.000000 -i m.mp4 -t 5.000000 -filter_complex [0:a:0]volume=0.0dB[t0];[0:a:2]volume=-6.0dB[t2];[t0][t2]amix=inputs=2:normalize=0:duration=longest,loudnorm=I=-16.0:TP=-1.50:LRA=20.0:print_format=json[out] -map [out] -f null -"
         );
         let a = cut_audio(
             &r,
@@ -1824,7 +1868,7 @@ mod tests {
         .join(" ");
         assert_eq!(
             a,
-            "-ss 2.000 -i m.mp4 -t 5.000 -filter_complex [0:a:1]volume=3.0dB,anull[out] -map [out] -c:a aac -b:a 320000 -ar 48000 -f mp4"
+            "-ss 2.000000 -i m.mp4 -t 5.000000 -filter_complex [0:a:1]volume=3.0dB,anull[out] -map [out] -c:a aac -b:a 320000 -ar 48000 -f mp4"
         );
         assert_eq!(
             level(Path::new("m.mp4"), 0).join(" "),

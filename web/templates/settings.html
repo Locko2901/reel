@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% import "head.html" as h %}
+{% import "the-app.html" as app %}
 {% block title %}Settings · reel{% endblock %}
 {% block content %}
 <div class="page-head">
@@ -100,11 +101,7 @@
     </div>
     {% endif %}
 <div class="panel" data-section="devices"{% if section != "devices" %} hidden{% endif %}>
-      <header>{% call h::head("The app", "for the PC games are played on: it uploads what OBS saves, and Save and share copies a link with one key", "devices#the-app") %}</header>
-      <div class="body flush">
-        {% for a in devices.apps %}<div class="srow"><div class="slabel"><b>{{ a.name }}</b><span class="shelp">{{ a.who }}</span></div><div class="sctl">{% if let Some(u) = a.url %}<a class="btn" href="{{ u }}" download>Download, {{ a.size }}</a>{% else %}<span class="muted small">not on this server yet: it fetches its version's installers from the release, at start and once a day</span>{% endif %}</div></div>
-        {% endfor %}
-      </div>
+      {% call app::the_app(devices.apps, true) %}
     </div>
     <div class="panel" data-section="devices"{% if section != "devices" %} hidden{% endif %}>
       <header>{% call h::head("Paired devices", "the desktop app on each PC: it uploads what OBS saves and shares the device's own clips; a revoked device has to pair again", "devices#paired-devices") %}<div class="actions"><button class="small" id="pair-device" type="button">Pair a device</button></div></header>

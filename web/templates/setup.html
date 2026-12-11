@@ -1,3 +1,4 @@
+{% import "the-app.html" as app -%}
 <!doctype html>
 <html lang="en">
 <head>
@@ -9,7 +10,7 @@
 </head>
 <body data-page="setup">
 <header class="top">
-  <a class="wordmark" href="/"><svg class="mark" viewBox="8.6 3 16.2 26" aria-hidden="true"><path d="M8.6 3L16 10.4V29H8.6Z"/><path class="arm" d="M8.6 3H24.8V10.4H16Z"/></svg>{{ site }}</a>
+  <a class="wordmark" href="/">{% include "mark.html" %}{{ site }}</a>
   <span class="muted">first run{% if done %}, again{% endif %}</span>
 </header>
 <main class="page">
@@ -60,11 +61,7 @@
         <div class="body"><dl class="kv wide">{% for (k, v) in summary %}<dt>{{ k }}</dt><dd>{{ v }}</dd>{% endfor %}</dl></div>
       </div>
       <div class="panel">
-        <header><h2>The app</h2><span class="desc">for the PC games are played on: it uploads what OBS saves, and Save and share copies a link with one key</span></header>
-        <div class="body flush">
-          {% for a in apps %}<div class="srow"><div class="slabel"><b>{{ a.name }}</b><span class="shelp">{{ a.who }}</span></div><div class="sctl">{% if let Some(u) = a.url %}<a class="btn" href="{{ u }}" download>Download, {{ a.size }}</a>{% else %}<span class="muted small">not on this server yet: it fetches its version's installers from the release, at start and once a day</span>{% endif %}</div></div>
-          {% endfor %}
-        </div>
+        {% call app::the_app(apps, false) %}
       </div>
       {% endif %}
       {% if !rows.is_empty() %}

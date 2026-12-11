@@ -43,9 +43,9 @@ in the browser. The app carries the same page in its install folder, `licences.h
 - **OBS Studio**, in reel for Windows (the installer with OBS), as its makers publish it,
   unmodified: GNU GPL 2.0 or later. Its licence text is in the install folder, and **Source**
   opens the source of that version.
-- **FFmpeg**, in every download of the app (gyan.dev's build on Windows, BtbN's on Linux): GNU GPL
-  3.0. In the app's standalone mode, the row also names the version that encodes the library on
-  this PC.
+- **FFmpeg**, in every download of the app (BtbN's build, on Windows and on Linux): GNU GPL 3.0.
+  In the app's standalone mode, the row also names the version that encodes the library on this
+  PC.
 - **jellyfin-ffmpeg**, on a server running reel's image: the FFmpeg that encodes there, with Intel's
   media driver, GNU GPL 3.0. A server given another FFmpeg names its version instead.
 - **Debian 12**, which the server's image is built on: each package's licence is in its copyright

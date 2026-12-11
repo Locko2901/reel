@@ -92,15 +92,17 @@ fn is_zero(v: &f64) -> bool {
 
 impl CutRecipe {
     pub fn trimmed(&self) -> bool {
-        self.start.map(|s| s > 0.0).unwrap_or(false) || self.end.is_some()
+        self.start_on() > 0.0 || self.end.is_some()
+    }
+
+    /// Where the cut starts on the original.
+    pub fn start_on(&self) -> f64 {
+        self.start.unwrap_or(0.0)
     }
 
     /// Where the cut lies on an original of `whole` seconds: its start and its end.
     pub fn range_on(&self, whole: f64) -> (f64, f64) {
-        (
-            self.start.unwrap_or(0.0),
-            self.end.unwrap_or(whole).min(whole),
-        )
+        (self.start_on(), self.end.unwrap_or(whole).min(whole))
     }
 
     /// The tracks the version plays, by index, with their gains.
@@ -220,7 +222,7 @@ impl CutRecipe {
     /// What a rendered cut is, from its own length: a cut without an end ran to the end of
     /// its source, which is its start plus its length.
     pub fn describe_cut(&self, cut_len: f64) -> String {
-        self.describe(self.start.unwrap_or(0.0) + cut_len)
+        self.describe(self.start_on() + cut_len)
     }
 
     /// `describe_cut` of a cut whose normalising found the audio too quiet to measure and left
@@ -230,7 +232,7 @@ impl CutRecipe {
             loudness: None,
             ..self.clone()
         };
-        let mut parts = as_made.parts(self.start.unwrap_or(0.0) + cut_len);
+        let mut parts = as_made.parts(self.start_on() + cut_len);
         parts.push("too quiet to normalise".into());
         parts.join(", ")
     }
@@ -247,7 +249,7 @@ impl CutRecipe {
     fn parts(&self, duration: f64) -> Vec<String> {
         let mut parts = Vec::new();
         if self.start.is_some() || self.end.is_some() {
-            let s = self.start.unwrap_or(0.0);
+            let s = self.start_on();
             let e = self.end.unwrap_or(duration);
             parts.push(format!(
                 "{} to {}",

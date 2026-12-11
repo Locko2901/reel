@@ -1,6 +1,7 @@
 import { $, $$, api, arm, copyText, copyWhenReady, focusOnOpen, headOf, jobEnded, jobNow, settings, toast, waitFor } from './lib.js';
-import { gain as dB, level, precise as fmt, parseTime, seconds, size, split } from './format.js';
+import { gain as dB, level, precise as fmt, seconds, size, split } from './format.js';
 import { isOn, setOn } from './switch.js';
+import { trimmer } from './trim.js';
 import { markNativePlay, rememberPlayback } from './playback.js';
 import { playerKeys } from './player-keys.js';
 import { backLink, goBack } from './back.js';
@@ -217,7 +218,7 @@ function bindPoster(id, video, onCurrent) {
   };
 }
 
-function audioEditor(id, video, root, toMaster, onChange) {
+function audioEditor(id, video, onMaster, toMaster, onChange) {
   let info = {}; try { info = JSON.parse($('#level-json').textContent) || {}; } catch {}
   const mute = $('#mute'), range = $('#gain'), num = $('#gain-num'), reset = $('#gain-reset'), norm = $('#normalize'), normWhy = $('#normalize-why'), vol = $('#vol'), line = $('#level-line');
   const rows = $$('#tracks [data-track]').map((row, i) => ({ i, row, name: $('.track-name', row).textContent, mute: $('button[role="switch"]', row), range: $('input[type="range"]', row), num: $('input[type="number"]', row), vol: $('.vol', row), gain: 0 }));
@@ -231,7 +232,6 @@ function audioEditor(id, video, root, toMaster, onChange) {
   const changed = () => info.audio && !isOn(mute) && (gainDb !== 0 || isOn(norm) || (multi && !asItWas()));
   const room = () => Math.round((info.ceiling - info.peak) * 10) / 10;
   const levelling = () => Math.round((info.target - info.loudness) * 10) / 10;
-  const onMaster = () => (video.dataset.rid || root.dataset.current) === root.dataset.master;
   const mixing = () => graph?.tracks && onMaster();
   function follow() {
     const els = () => graph.tracks.map(t => t.el);
@@ -392,13 +392,10 @@ function writeLine(el, ...parts) {
 }
 
 function trimEditor(id, video, duration, fps, titleField) {
-  const strip = $('#filmstrip'), hs = $('#h-start'), he = $('#h-end'), range = $('#range'), shadeL = $('#shade-l'), shadeR = $('#shade-r'), head = $('#head');
-  const tStart = $('#t-start'), tEnd = $('#t-end'), tLen = $('#t-len'), plan = $('#plan'), snap = $('#snap'), mute = $('#mute');
+  const tLen = $('#t-len'), plan = $('#plan'), snap = $('#snap'), mute = $('#mute');
   let audio = null;
   const target = $('#cut-target'), cutTitle = $('#cut-title');
   let kf = []; try { kf = JSON.parse($('#kf-json').textContent) || []; } catch {}
-  const kfHost = $('#keyframes');
-  kf.forEach(t => { const i = document.createElement('i'); i.style.left = `${t / duration * 100}%`; kfHost.append(i); });
   let from = null; try { from = JSON.parse($('#from-json')?.textContent || 'null'); } catch {}
   const st = from ? { start: Math.max(0, from.start), end: Math.min(duration, from.end) } : { start: 0, end: duration };
   const frame = 1 / fps;
@@ -494,53 +491,40 @@ function trimEditor(id, video, duration, fps, titleField) {
     else if (t > st.end + 0.01) seekTo(st.end);
   });
   previewBox.addEventListener('change', () => { pristine = false; syncPreview(); });
-  const nearestKf = (t) => kf.length ? kf.reduce((a, b) => Math.abs(b - t) < Math.abs(a - t) ? b : a) : null;
-  const onKeyframe = (t) => t <= 0.0005 || (nearestKf(t) !== null && Math.abs(nearestKf(t) - t) <= frame + 0.001);
+  const trim = trimmer(
+    { strip: $('#filmstrip'), hs: $('#h-start'), he: $('#h-end'), range: $('#range'), shadeL: $('#shade-l'), shadeR: $('#shade-r'), head: $('#head'), ticks: $('#keyframes'), start: $('#t-start'), end: $('#t-end'), snap },
+    {
+      whole: () => duration, range: () => st, shortest: 0.2,
+      set: (which, t) => { pristine = false; st[which] = t; },
+      redraw: render, dragged: seekTo, clicked: seekTo, now,
+    },
+  );
+  trim.ticks(kf, frame);
+  const onKeyframe = (t) => t <= 0.0005 || (trim.nearest(t) !== null && Math.abs(trim.nearest(t) - t) <= frame + 0.001);
   function render() {
-    const l = st.start / duration * 100, r = st.end / duration * 100;
-    shadeL.style.width = `${l}%`; shadeR.style.left = `${r}%`;
-    range.style.left = `${l}%`; range.style.width = `${r - l}%`;
-    hs.style.left = `calc(${l}% - 3px)`; he.style.left = `calc(${r}% - 3px)`;
-    hs.setAttribute('aria-valuetext', fmt(st.start)); he.setAttribute('aria-valuetext', fmt(st.end));
-    tStart.value = fmt(st.start); tEnd.value = fmt(st.end); tLen.textContent = seconds(st.end - st.start);
-    $$('i', kfHost).forEach((i, n) => i.classList.toggle('near', Math.abs(kf[n] - st.start) <= frame + 0.001));
+    trim.draw();
+    tLen.textContent = seconds(st.end - st.start);
     syncPreview();
-    const trimmed = st.start > 0.0005 || st.end < duration - 0.05;
     const sound = audio && audio.changed() ? ` The audio is encoded again at ${audio.kbit} kbit/s, ${audio.words()}.` : '';
     const btn = $('#render');
     const asFrom = from && fromBody !== null && Math.abs(st.start - from.start) < 0.001 && Math.abs(st.end - Math.min(duration, from.end)) < 0.001 && JSON.stringify(audio.body()) === fromBody && JSON.stringify(picture()) === fromPicture;
     if (btn && !btn.dataset.rendering) btn.disabled = !!asFrom;
     const ok = (t) => ['span', 'st-ok', t], warn = (t) => ['span', 'st-warn', t], key = (t) => ['kbd', '', t];
     if (asFrom) { writeLine(plan, `this is ${from.label} as it is: move a handle or change the sound or picture to make a new version from it`); return; }
-    if (!trimmed && !isOn(mute) && !sound && !pictured()) { writeLine(plan, 'nothing selected yet: drag the handles, or press ', key('i'), ' and ', key('o'), ' while the video plays'); return; }
+    if (!trimmed() && !isOn(mute) && !sound && !pictured()) { writeLine(plan, 'nothing selected yet: drag the handles, or press ', key('i'), ' and ', key('o'), ' while the video plays'); return; }
     if (pictured()) { writeLine(plan, warn('re-encode'), `, ${pictureWords()}: the whole cut is encoded again, which takes a while.${sound}`); return; }
-    if (!trimmed && isOn(mute)) { writeLine(plan, ok('stream copy'), ', the audio track is dropped and the video is untouched.'); return; }
-    if (!trimmed) { writeLine(plan, ok('video copied'), `, the whole clip as a new version with the video untouched.${sound}`); return; }
+    if (!trimmed() && isOn(mute)) { writeLine(plan, ok('stream copy'), ', the audio track is dropped and the video is untouched.'); return; }
+    if (!trimmed()) { writeLine(plan, ok('video copied'), `, the whole clip as a new version with the video untouched.${sound}`); return; }
     if (onKeyframe(st.start) && sound) writeLine(plan, ok('video copied'), `, the start sits on a keyframe, so the video is cut without encoding it again.${sound}`);
     else if (onKeyframe(st.start)) writeLine(plan, ok('stream copy'), ', the start sits on a keyframe, so this cut takes about a second and loses nothing.');
-    else { const k = nearestKf(st.start); writeLine(plan, warn('re-encode'), `, the start is between keyframes${k !== null ? ` (nearest at ${fmt(k)})` : ''}; the whole cut is encoded again, which takes a while but cuts exactly here.${sound}`); }
+    else { const k = trim.nearest(st.start); writeLine(plan, warn('re-encode'), `, the start is between keyframes${k !== null ? ` (nearest at ${fmt(k)})` : ''}; the whole cut is encoded again, which takes a while but cuts exactly here.${sound}`); }
   }
-  function setStart(t) { pristine = false; st.start = Math.min(Math.max(0, t), st.end - 0.2); render(); }
-  function setEnd(t) { pristine = false; st.end = Math.max(Math.min(duration, t), st.start + 0.2); render(); }
-  function snapIf(t) { if (!isOn(snap) || !kf.length) return t; const k = nearestKf(t); const radius = 10 / strip.clientWidth * duration; return Math.abs(k - t) <= radius ? k : t; }
-  const xToTime = (clientX) => { const r = strip.getBoundingClientRect(); return Math.min(duration, Math.max(0, (clientX - r.left) / r.width * duration)); };
-  let dragging = null;
-  for (const [h, which] of [[hs, 'start'], [he, 'end']]) {
-    h.addEventListener('pointerdown', (e) => { dragging = which; h.setPointerCapture(e.pointerId); e.preventDefault(); h.focus({ preventScroll: true }); });
-    h.addEventListener('pointermove', (e) => { if (dragging !== which) return; const t = xToTime(e.clientX); if (which === 'start') setStart(snapIf(t)); else setEnd(t); seekTo(which === 'start' ? st.start : st.end); });
-    h.addEventListener('pointerup', () => dragging = null);
-    h.addEventListener('keydown', (e) => { const d = e.shiftKey ? 1 : frame; if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); const dt = e.key === 'ArrowLeft' ? -d : d; if (which === 'start') setStart(st.start + dt); else setEnd(st.end + dt); } });
-  }
-  strip.addEventListener('pointerdown', (e) => { if (e.target.classList.contains('handle')) return; seekTo(xToTime(e.clientX)); });
   // a version with no range on the original has no place on the strip
-  const showHead = () => { const t = now(); head.hidden = t === null; if (t !== null) head.style.left = `${t / duration * 100}%`; };
+  const showHead = () => trim.head(now());
   video.addEventListener('timeupdate', showHead);
   showHead();
-  tStart.addEventListener('change', () => { const t = parseTime(tStart.value); if (!isNaN(t)) setStart(snapIf(t)); else render(); });
-  tEnd.addEventListener('change', () => { const t = parseTime(tEnd.value); if (!isNaN(t)) setEnd(t); else render(); });
-  snap.addEventListener('change', () => { if (isOn(snap)) setStart(snapIf(st.start)); });
   let fromBody = null, fromPicture = '{}';
-  audio = audioEditor(id, video, root, masterPlaying, () => render());
+  audio = audioEditor(id, video, onOriginal, masterPlaying, () => render());
   if (from) {
     audio.apply(from); fromBody = JSON.stringify(audio.body());
     if (reframe && from.reframe) { reframe.value = from.reframe.shape; reframeX.value = String(from.reframe.x); }
@@ -565,8 +549,8 @@ function trimEditor(id, video, duration, fps, titleField) {
   target.addEventListener('change', () => { cutTitle.hidden = target.value !== 'clip'; if (!cutTitle.hidden) { cutTitle.value = cutTitle.value || `${titleField.value} cut`; cutTitle.focus(); } });
   document.addEventListener('keydown', (e) => {
     if (/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName) || e.ctrlKey || e.metaKey) return;
-    if (e.key === 'i') { const t = now(); if (t !== null) setStart(snapIf(t)); }
-    else if (e.key === 'o') { const t = now(); if (t !== null) setEnd(t); }
+    if (e.key === 'i') trim.startHere();
+    else if (e.key === 'o') trim.endHere();
     else if (e.key === 'e') { e.preventDefault(); titleField.focus(); titleField.select(); }
     else if (e.key === 'c') { const live = liveLink(); if (live) live.click(); else $('#new-link')?.click(); }
     else if (e.key === 'd') { if (!openFile(id, 'current', false)) location.href = `/media/clips/${id}/download`; }
@@ -602,8 +586,8 @@ function trimEditor(id, video, duration, fps, titleField) {
     b.onclick = () => {
       const from = duration - n;
       const near = kf.filter(k => k > 0 && k <= from + 0.001 && k >= from - 2.5);
-      setEnd(duration);
-      setStart(isOn(snap) && near.length ? Math.max(...near) : from);
+      trim.setEnd(duration);
+      trim.setStart(isOn(snap) && near.length ? Math.max(...near) : from);
       target.value = 'version'; cutTitle.hidden = true;
       submit();
     };

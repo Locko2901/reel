@@ -265,7 +265,11 @@ pub struct Taken {
     pub recording: bool,
 }
 
-/// The pinned ffmpeg build, for the Status page.
+/// The pinned ffmpeg build this app carries, for the Status page.
 pub fn ffmpeg_pin() -> serde_json::Value {
-    serde_json::from_str(include_str!("../../ffmpeg/pinned.json")).unwrap_or_default()
+    #[cfg(windows)]
+    let pin = include_str!("../../ffmpeg/pinned.json");
+    #[cfg(not(windows))]
+    let pin = include_str!("../../ffmpeg/pinned-linux.json");
+    serde_json::from_str(pin).unwrap_or_default()
 }

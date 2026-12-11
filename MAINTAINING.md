@@ -62,6 +62,15 @@ To build a release's installers again (a failed upload, a fix to the build), run
 CI by hand (Actions, CI, Run workflow) with the release's tag, and a commit when it should not
 be the tag's own. The run replaces the release's files of the same names.
 
+## The copies of the pinned downloads
+
+The release `pinned-copies` is no version of reel: it holds our copy of each pinned ffmpeg
+archive, which the desktop builds download when the pinned URL does not answer, its SHA-256
+checked as any download's. `copies.yml` uploads a newly pinned file on the push to main that
+pins it, and makes the release when there is none. Keep it a prerelease under that tag: the
+update checks, the download links and release-please pass over a prerelease and a tag that is
+not a version. More in [desktop/BUILD.md](desktop/BUILD.md#our-copies-of-the-pinned-downloads).
+
 ## The OBS bump
 
 On Mondays at 06:17 UTC, `obs-bump.yml` compares OBS's newest release with the pin in
