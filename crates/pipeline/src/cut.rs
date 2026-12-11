@@ -101,6 +101,7 @@ pub async fn render(ctx: &Ctx, job: &Job, r: &Rendition, clip: &Clip) -> anyhow:
     );
     let mut recipe: CutRecipe =
         serde_json::from_str(r.recipe.as_deref().unwrap_or("{}")).context("recipe")?;
+    let asked = recipe.clone();
     let duration = master.duration.unwrap_or(0.0);
     let fps = master.fps.unwrap_or(60.0).max(1.0);
     if let Some(e) = recipe.end {
@@ -128,6 +129,16 @@ pub async fn render(ctx: &Ctx, job: &Job, r: &Rendition, clip: &Clip) -> anyhow:
                 }
             }
         };
+    if recipe.start != asked.start {
+        // the version's start on the original is read from its recipe: keep the one it has
+        let kept = CutRecipe {
+            start: recipe.start,
+            ..asked
+        };
+        ctx.store
+            .rendition_recipe(&rid, &serde_json::to_string(&kept)?)
+            .await?;
+    }
     let into_new_clip = r.kind == "master";
     ctx.store.rendition_state(&rid, "rendering", None).await?;
     let dir = ctx.config().clip_dir(&clip.id);
@@ -347,5 +358,34 @@ mod tests {
         assert_eq!(snap_start(2.01, &kf, 0.02), Some(2.0));
         assert_eq!(snap_start(3.0, &kf, 0.02), None);
         assert_eq!(snap_start(0.0, &kf, 0.02), Some(0.0));
+    }
+
+    #[test]
+    fn snaps_to_a_60_fps_keyframe_as_the_keyframe_list_has_it() {
+        // every 122 frames at 60 fps, as ffprobe prints them
+        let kf = [0.0, 2.033333, 4.066667, 6.1, 8.133333, 10.166667];
+        let within = 1.0 / 60.0 + 0.001;
+        for k in [8.133333, 10.166667] {
+            assert_eq!(snap_start(k, &kf, within), Some(k), "on the keyframe");
+            assert_eq!(
+                snap_start(k + 0.004, &kf, within),
+                Some(k),
+                "typed a little after"
+            );
+            assert_eq!(
+                snap_start(k - 0.004, &kf, within),
+                Some(k),
+                "typed a little before"
+            );
+            assert_eq!(
+                snap_start(k + 1.0 / 60.0, &kf, within),
+                Some(k),
+                "a frame after"
+            );
+        }
+        assert_eq!(snap_start(10.167, &kf, within), Some(10.166667));
+        assert_eq!(snap_start(8.133, &kf, within), Some(8.133333));
+        assert_eq!(snap_start(10.19, &kf, within), None, "over a frame away");
+        assert_eq!(snap_start(9.0, &kf, within), None);
     }
 }

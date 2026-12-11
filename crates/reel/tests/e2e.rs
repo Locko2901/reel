@@ -1013,6 +1013,124 @@ async fn cuts_copy_on_keyframes_reencode_between_and_mute() {
         Some(1.0)
     );
 }
+/// The md5 of the frame a file shows `n`th, decoded.
+fn shown_frame_md5(ffmpeg: &str, path: &std::path::Path, n: u32) -> String {
+    let out = std::process::Command::new(ffmpeg)
+        .args(["-v", "error", "-i"])
+        .arg(path)
+        .args(["-map", "0:v:0", "-vf"])
+        .arg(format!("select=eq(n\\,{n})"))
+        .args([
+            "-fps_mode",
+            "passthrough",
+            "-frames:v",
+            "1",
+            "-f",
+            "md5",
+            "-",
+        ])
+        .output()
+        .expect("ffmpeg runs");
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    String::from_utf8_lossy(&out.stdout).trim().to_string()
+}
+
+/// A file's video packets, and how many of them it never shows (before its start).
+fn video_packets(ffprobe: &str, path: &std::path::Path) -> (usize, usize) {
+    let out = std::process::Command::new(ffprobe)
+        .args(["-v", "error", "-select_streams", "v:0", "-show_entries"])
+        .args(["packet=pts_time,flags", "-of", "csv=p=0"])
+        .arg(path)
+        .output()
+        .expect("ffprobe runs");
+    let text = String::from_utf8_lossy(&out.stdout);
+    let rows: Vec<&str> = text.lines().filter(|l| !l.is_empty()).collect();
+    let hidden = rows
+        .iter()
+        .filter(|l| {
+            let mut f = l.split(',');
+            let pts: f64 = f.next().unwrap_or("").parse().unwrap_or(0.0);
+            pts < 0.0 || f.next().unwrap_or("").contains('D')
+        })
+        .count();
+    (rows.len(), hidden)
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_copied_cut_starts_on_its_keyframe_at_a_time_milliseconds_round() {
+    let Some(env) = start(AuthMode::Single, vec![]).await else {
+        return;
+    };
+    let (ff, fp) = ffmpeg_paths().expect("ffmpeg");
+    // at 60 fps a keyframe every 61 frames: 1.016667 s rounds up to 1.017, 2.033333 down
+    let spec = Synth {
+        fps: 60,
+        keyframe_every: Some(61),
+        ..Synth::small(6.0, "odd keyframes")
+    };
+    env.synth("odd keyframes.mp4", spec).await;
+    let clip = env.wait_ready(Duration::from_secs(90)).await;
+    let master = env
+        .store()
+        .rendition(clip.master_id.as_deref().unwrap())
+        .await
+        .unwrap()
+        .unwrap();
+    let master_path = env.ctx.config().abs(master.path.as_deref().unwrap());
+    let kf = env.ctx.ff.keyframes(&master_path).await.unwrap();
+    let ms = |k: f64| (k * 1000.0).round() / 1000.0;
+    let up = *kf
+        .iter()
+        .find(|k| ms(**k) > **k + 1e-7)
+        .unwrap_or_else(|| panic!("no keyframe rounds up: {kf:?}"));
+    let down = *kf
+        .iter()
+        .find(|k| **k > 0.0 && ms(**k) < **k - 1e-7)
+        .unwrap_or_else(|| panic!("no keyframe rounds down: {kf:?}"));
+    let frame = |t: f64| (t * 60.0).round() as u32;
+    assert_ne!(
+        shown_frame_md5(&ff, &master_path, frame(up)),
+        shown_frame_md5(&ff, &master_path, frame(up) + 1),
+        "one frame is told from the next"
+    );
+    for (asked, keyframe, what) in [
+        (up, up, "on a keyframe milliseconds round up"),
+        (down, down, "on a keyframe milliseconds round down"),
+        (up + 0.004, up, "typed within a frame of a keyframe"),
+    ] {
+        let cut = cut_with(
+            &env,
+            &clip.id,
+            serde_json::json!({ "start": asked, "end": 4.5 }),
+        )
+        .await;
+        assert_eq!(cut.video_copied, 1, "{what}: a stream copy");
+        let recipe: reel_core::CutRecipe =
+            serde_json::from_str(cut.recipe.as_deref().unwrap()).unwrap();
+        assert_eq!(
+            recipe.start,
+            Some(keyframe),
+            "{what}: the recipe keeps the start the cut has"
+        );
+        assert_eq!(recipe.end, Some(4.5), "{what}: the end as asked");
+        let cut_path = env.ctx.config().abs(cut.path.as_deref().unwrap());
+        assert_eq!(
+            shown_frame_md5(&ff, &cut_path, 0),
+            shown_frame_md5(&ff, &master_path, frame(keyframe)),
+            "{what}: the cut shows the keyframe at {keyframe} first"
+        );
+        let (packets, hidden) = video_packets(&fp, &cut_path);
+        assert_eq!(
+            hidden, 0,
+            "{what}: no frames before the keyframe in the file ({packets} packets)"
+        );
+    }
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn each_version_on_the_clip_page_carries_its_range_on_the_original() {
     let Some(env) = start(AuthMode::Single, vec![]).await else {
