@@ -777,13 +777,7 @@ fn start_in_original(version: &Rendition) -> f64 {
     if version.kind == "master" {
         return 0.0;
     }
-    version
-        .recipe
-        .as_deref()
-        .and_then(|r| serde_json::from_str::<CutRecipe>(r).ok())
-        .and_then(|r| r.start)
-        .unwrap_or(0.0)
-        .max(0.0)
+    version.cut_recipe().map_or(0.0, |r| r.start_on()).max(0.0)
 }
 
 /// The frame someone chose as the clip's poster, at its time in `next`: none for an automatic

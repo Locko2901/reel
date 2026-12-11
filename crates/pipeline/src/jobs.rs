@@ -307,11 +307,7 @@ pub fn what(
         "cut" => {
             let mut parts = Vec::new();
             if let Some(r) = rendition {
-                if let Some(recipe) = r
-                    .recipe
-                    .as_deref()
-                    .and_then(|x| serde_json::from_str::<reel_core::CutRecipe>(x).ok())
-                {
+                if let Some(recipe) = r.cut_recipe() {
                     parts.push(recipe.describe_cut(r.duration.unwrap_or(0.0)));
                 }
                 if r.kind == "master" {
