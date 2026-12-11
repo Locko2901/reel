@@ -22,10 +22,8 @@ HOLDERS = {
     "governor": "Copyright (c) 2023 Andreas Fuchs",
 }
 
-MARK = (
-    '<svg class="mark" viewBox="8.6 3 16.2 26" aria-hidden="true"><path d="M8.6 3L16 10.4V29H8.6Z"/>'
-    '<path class="arm" d="M8.6 3H24.8V10.4H16Z"/></svg>'
-)
+# The mark the server's pages include.
+MARK = (ROOT / "web" / "templates" / "mark.html").read_text(encoding="utf-8")
 
 STYLE = """
 :root {

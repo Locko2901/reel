@@ -11,6 +11,7 @@ COPY desktop/app/Cargo.toml ./desktop/app/
 COPY desktop/core/Cargo.toml ./desktop/core/
 COPY ci/licence-page.sh ci/licence-page.py ./ci/
 COPY web/assets/reel.css ./web/assets/
+COPY web/templates/mark.html ./web/templates/
 RUN mkdir -p desktop/app/src desktop/core/src \
     && touch desktop/app/build.rs desktop/app/src/lib.rs desktop/app/src/main.rs desktop/core/src/lib.rs
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
