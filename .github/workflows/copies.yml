@@ -1,0 +1,58 @@
+name: Copies
+
+# Our copy of each pinned download in desktop/ci/fetch-pinned.sh's COPIES, as an asset of the
+# release pinned-copies: a fetch takes it when the pinned URL fails, its SHA-256 checked the same.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "desktop/ffmpeg/**"
+      - "desktop/obs/pinned.json"
+      - "desktop/ci/fetch-pinned.sh"
+      - ".github/workflows/copies.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: copies
+  cancel-in-progress: false
+
+jobs:
+  upload:
+    name: Copies · upload what the release lacks
+    runs-on: ${{ vars.RUNS_ON || 'ubuntu-latest' }}
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: pinned-copies
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # A prerelease is never the latest release, and a tag without a version is none of reel's:
+      # the update checks, the download links and release-please pass it over.
+      - name: The release, made once
+        run: |
+          gh release view "$TAG" > /dev/null 2>&1 || gh release create "$TAG" --prerelease --latest=false \
+            --title "Copies of pinned downloads (not a reel release)" \
+            --notes "Not a version of reel: copies of the archives that reel's builds pin, each the same file as at its pinned URL, for when that URL does not answer. A build takes a copy only then, and only when its SHA-256 is the pin's. Each archive's licence and where its source is: https://github.com/$GH_REPO/blob/main/THIRD_PARTY.md. reel itself is on the other releases."
+
+      - name: Upload each pinned download the release lacks, its SHA-256 checked first
+        run: |
+          gh api "repos/$GH_REPO/releases/tags/$TAG" --jq '.assets[] | "\(.name) \(.digest)"' > "$RUNNER_TEMP/have"
+          desktop/ci/fetch-pinned.sh copies | while read -r pin field name sha; do
+            have=$(awk -v n="$name" '$1 == n { print $2 }' "$RUNNER_TEMP/have")
+            if [ "$have" = "sha256:$sha" ]; then
+              echo "$name is on the release"
+            elif [ -n "$have" ]; then
+              echo "::error::$name is on the release as $have, not sha256:$sha as $pin pins it"
+              exit 1
+            else
+              file=$(desktop/ci/fetch-pinned.sh "$pin" "$field" "$RUNNER_TEMP/copies")
+              gh release upload "$TAG" "$file"
+              echo "$name uploaded"
+            fi
+          done
