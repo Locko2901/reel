@@ -330,9 +330,12 @@ demo server.
 
 Its image, `desktop/ci/obs.Dockerfile`, is not the build image. OBS packages only for its
 newest Ubuntu, so the image is that Ubuntu: `linux_ubuntu` in `desktop/obs/pinned.json`,
-which `make desktop-obs-image` passes in with the package's URL and SHA-256. A new OBS for a
-newer Ubuntu moves the image with the pin. The app it runs is the debug build of
-`make desktop-linux`, built on Debian 12 like the AppImage; the newer glibc runs it.
+which `make desktop-obs-image` passes in with the package and its SHA-256. The package comes
+through `desktop/ci/fetch-obs.sh` before the build, from OBS's release or from
+[our copy](#our-copies-of-the-pinned-downloads), and the image checks its SHA-256 again before
+it installs it. A new OBS for a newer Ubuntu moves the image with the pin. The app it runs is
+the debug build of `make desktop-linux`, built on Debian 12 like the AppImage; the newer glibc
+runs it.
 
 It and `make desktop-obs-start-check`, with the OBS inside reel's package under Wine, check the
 protocol too: every request type reel's code sends must be one OBS lists in its `GetVersion`
