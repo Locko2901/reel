@@ -1,5 +1,22 @@
 # Changelog
 
+## [1.23.0](https://github.com/Locko2901/reel/compare/v1.22.0...v1.23.0) (2026-12-11)
+
+
+### Features
+
+* every group on a Settings page has its question mark, with a line of words and a link to the docs ([0ce0f4a](https://github.com/Locko2901/reel/commit/0ce0f4a59f480a9cee8555537a574b429b95b45f))
+* every group on the app's own Settings pages has its question mark too, with a line of words and a link to the docs ([8654b4c](https://github.com/Locko2901/reel/commit/8654b4c61b3a302c490a88b8240de3f09ee7857a))
+
+
+### Bug Fixes
+
+* a cut on a keyframe starts on that keyframe at any frame rate ([131f08a](https://github.com/Locko2901/reel/commit/131f08a10e71ac84d2c2e2b63b4cf8dbfdac4a2a))
+* Settings, Ingest shows each of its groups once ([017e0e5](https://github.com/Locko2901/reel/commit/017e0e50ab8291dc6e265ef62e6b470077979c9a))
+* the editor's playhead, clicks on the filmstrip, i and o follow the cut that plays ([5be860a](https://github.com/Locko2901/reel/commit/5be860a324552b16aa59da70e436bbb52bda725a))
+* the Linux app's Status page names the ffmpeg build it carries, not the Windows one ([f6d14a7](https://github.com/Locko2901/reel/commit/f6d14a7f8e1a4b9b0bf2c0af2c877f99f8caf018))
+* use this frame as poster takes the frame shown while another version plays ([d146c04](https://github.com/Locko2901/reel/commit/d146c04c030cd82399b144fe1cde30c24fd7bc84))
+
 ## [1.22.0](https://github.com/Locko2901/reel/compare/v1.21.0...v1.22.0) (2026-12-04)
 
 
