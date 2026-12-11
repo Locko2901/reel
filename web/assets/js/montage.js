@@ -1,5 +1,5 @@
-import { $, $$, api, toast, fmt, parseTime } from './lib.js';
-import { isOn } from './switch.js';
+import { $, $$, api, toast, fmt } from './lib.js';
+import { trimmer } from './trim.js';
 
 const two = (n) => String(n).padStart(2, '0');
 export const words = (seconds) => {
@@ -19,6 +19,7 @@ export function montage() {
   const start = (p) => +p.dataset.start || 0;
   const end = (p) => { const e = +p.dataset.end; return Number.isFinite(e) && e > 0 ? Math.min(e, full(p)) : full(p); };
   const length = (p) => Math.max(0, end(p) - start(p));
+  const trimmed = (p) => start(p) > 0.0005 || end(p) < full(p) - 0.01;
   const vol = (p) => { const v = +p.dataset.volume; return Number.isFinite(v) ? v : 1; };
   const join = $('#m-join'), joinLen = $('#m-join-len'), joinBox = $('#m-join-len-box');
   const overlap = () => (join.value === 'cut' ? 0 : +joinLen.value);
@@ -94,30 +95,33 @@ export function montage() {
     $('#m-now').textContent = `${words(at)} of ${words(total())}`;
     $('#m-head').style.left = `${all ? (at / all) * 100 : 0}%`;
     $('#m-head').hidden = !p || !used().includes(p);
-    if (p && sel === p) $('#m-phead').style.left = `${(video.currentTime / (full(p) || 1)) * 100}%`;
+    if (p && sel === p) trim.head(video.currentTime);
   }
 
-  const hs = $('#m-hs'), he = $('#m-he'), strip = $('#m-strip'), tStart = $('#m-t-start'), tEnd = $('#m-t-end'), volSel = $('#m-vol');
-  const snap = $('#m-snap'), kfHost = $('#m-keyframes'), asked = new Map();
-  let kf = [], frame = 1 / 30;
-  const nearest = (t) => kf.reduce((a, b) => (Math.abs(b - t) < Math.abs(a - t) ? b : a));
-  const snapIf = (t) => {
-    if (!isOn(snap) || !kf.length || !sel) return t;
-    const k = nearest(t), radius = (10 / strip.clientWidth) * full(sel);
-    return Math.abs(k - t) <= radius ? k : t;
-  };
+  const volSel = $('#m-vol'), asked = new Map();
+  const here = () => (sel && video.dataset.src === sel.dataset.src ? video.currentTime : null);
+  const trim = trimmer(
+    { strip: $('#m-strip'), hs: $('#m-hs'), he: $('#m-he'), range: $('#m-range'), shadeL: $('#m-shade-l'), shadeR: $('#m-shade-r'), head: $('#m-phead'), ticks: $('#m-keyframes'), start: $('#m-t-start'), end: $('#m-t-end'), snap: $('#m-snap') },
+    {
+      ready: () => !!sel, whole: () => full(sel), range: () => ({ start: start(sel), end: end(sel) }),
+      shortest: SHORTEST, step: 1 / 30, keepTyped: true,
+      set: (which, t) => { sel.dataset[which] = t.toFixed(3); },
+      redraw: renderPart,
+      dragged: (t) => { if (video.dataset.src === sel.dataset.src) video.currentTime = t; },
+      clicked: (t) => { if (seq) { video.pause(); stopSeq(); } load(sel, t, false); },
+      now: here,
+    },
+  );
   async function keyframesOf(p) {
     const rid = p.dataset.rid;
     if (!asked.has(rid)) asked.set(rid, api('GET', `/api/renditions/${rid}/keyframes`).catch(() => { asked.delete(rid); return { keyframes: [] }; }));
     const d = await asked.get(rid);
     if (sel !== p) return;
-    kf = d.keyframes || [];
-    frame = 1 / (d.fps || 30);
-    kfHost.replaceChildren(...kf.map((t) => { const i = document.createElement('i'); i.style.left = `${(t / (full(p) || 1)) * 100}%`; return i; }));
+    trim.ticks(d.keyframes || [], 1 / (d.fps || 30));
     renderPart();
   }
   function select(p, seek) {
-    if (sel !== p) { kf = []; kfHost.replaceChildren(); keyframesOf(p); }
+    if (sel !== p) { trim.ticks([]); keyframesOf(p); }
     sel = p;
     rows().forEach((q) => q.classList.toggle('is-open', q === p));
     $$('.m-block', $('#m-blocks')).forEach((b) => b.classList.toggle('is-open', b.dataset.id === p.dataset.id));
@@ -133,55 +137,18 @@ export function montage() {
   }
   function renderPart() {
     const p = sel; if (!p) return;
-    const d = full(p) || 1, l = (start(p) / d) * 100, r = (end(p) / d) * 100;
-    $('#m-shade-l').style.width = `${l}%`; $('#m-shade-r').style.left = `${r}%`;
-    $('#m-range').style.left = `${l}%`; $('#m-range').style.width = `${r - l}%`;
-    hs.style.left = `calc(${l}% - 3px)`; he.style.left = `calc(${r}% - 3px)`;
-    hs.setAttribute('aria-valuetext', fmt(start(p))); he.setAttribute('aria-valuetext', fmt(end(p)));
-    $$('i', kfHost).forEach((i, n) => i.classList.toggle('near', Math.abs(kf[n] - start(p)) <= frame + 0.001));
-    if (document.activeElement !== tStart) tStart.value = fmt(start(p));
-    if (document.activeElement !== tEnd) tEnd.value = fmt(end(p));
-    const trimmed = start(p) > 0.0005 || end(p) < full(p) - 0.01;
-    $('#m-trim-len').textContent = trimmed ? `${words(length(p))} of ${words(full(p))}` : `all ${words(full(p))}`;
+    trim.draw();
+    $('#m-trim-len').textContent = trimmed(p) ? `${words(length(p))} of ${words(full(p))}` : `all ${words(full(p))}`;
     show();
   }
-  const setStart = (t) => { const p = sel; if (!p) return; p.dataset.start = String(Math.min(Math.max(0, t), end(p) - SHORTEST).toFixed(3)); renderPart(); };
-  const setEnd = (t) => { const p = sel; if (!p) return; p.dataset.end = String(Math.max(Math.min(full(p), t), start(p) + SHORTEST).toFixed(3)); renderPart(); };
-  const xToTime = (x) => { const r = strip.getBoundingClientRect(); return Math.min(full(sel), Math.max(0, ((x - r.left) / r.width) * full(sel))); };
-  let dragging = null;
-  for (const [h, which] of [[hs, 'start'], [he, 'end']]) {
-    h.addEventListener('pointerdown', (e) => { dragging = which; h.setPointerCapture(e.pointerId); e.preventDefault(); h.focus({ preventScroll: true }); });
-    h.addEventListener('pointermove', (e) => {
-      if (dragging !== which || !sel) return;
-      const t = xToTime(e.clientX);
-      if (which === 'start') setStart(snapIf(t)); else setEnd(t);
-      if (video.dataset.src === sel.dataset.src) video.currentTime = which === 'start' ? start(sel) : end(sel);
-    });
-    h.addEventListener('pointerup', () => { dragging = null; });
-    h.addEventListener('keydown', (e) => {
-      if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
-      e.preventDefault();
-      const dt = (e.key === 'ArrowLeft' ? -1 : 1) * (e.shiftKey ? 1 : 1 / 30);
-      if (which === 'start') setStart(start(sel) + dt); else setEnd(end(sel) + dt);
-    });
-  }
-  strip.addEventListener('pointerdown', (e) => {
-    if (!sel || e.target.classList.contains('handle')) return;
-    if (seq) { video.pause(); stopSeq(); }
-    load(sel, xToTime(e.clientX), false);
-  });
-  tStart.addEventListener('change', () => { const t = parseTime(tStart.value); if (!isNaN(t)) setStart(snapIf(t)); else renderPart(); });
-  tEnd.addEventListener('change', () => { const t = parseTime(tEnd.value); if (!isNaN(t)) setEnd(t); else renderPart(); });
-  const here = () => (sel && video.dataset.src === sel.dataset.src ? video.currentTime : null);
-  $('#m-set-start').onclick = () => { const t = here(); if (t !== null) setStart(snapIf(t)); };
-  snap.addEventListener('change', () => { if (isOn(snap) && sel) setStart(snapIf(start(sel))); });
-  $('#m-set-end').onclick = () => { const t = here(); if (t !== null) setEnd(t); };
+  $('#m-set-start').onclick = trim.startHere;
+  $('#m-set-end').onclick = trim.endHere;
   $('#m-whole').onclick = () => { if (!sel) return; sel.dataset.start = '0'; sel.dataset.end = String(full(sel)); renderPart(); };
   volSel.addEventListener('change', () => { if (!sel) return; sel.dataset.volume = volSel.value; if (video.dataset.src === sel.dataset.src) applyVolume(sel); show(); });
   document.addEventListener('keydown', (e) => {
     if (/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName) || e.ctrlKey || e.metaKey || e.altKey) return;
-    if (e.key === 'i') { const t = here(); if (t !== null) setStart(snapIf(t)); }
-    else if (e.key === 'o') { const t = here(); if (t !== null) setEnd(t); }
+    if (e.key === 'i') trim.startHere();
+    else if (e.key === 'o') trim.endHere();
   });
 
   function show() {
@@ -191,9 +158,8 @@ export function montage() {
     joinBox.hidden = join.value === 'cut';
     rows().forEach((p) => {
       p.classList.toggle('left-out', !u.includes(p));
-      const trimmed = start(p) > 0.0005 || end(p) < full(p) - 0.01;
       const v = vol(p);
-      const parts = [trimmed ? `${fmt(start(p))} to ${fmt(end(p))}, ${words(length(p))} of ${words(full(p))}` : words(full(p))];
+      const parts = [trimmed(p) ? `${fmt(start(p))} to ${fmt(end(p))}, ${words(length(p))} of ${words(full(p))}` : words(full(p))];
       if (v !== 1) parts.push(v === 0 ? 'silent' : `${Math.round(v * 100)}% volume`);
       $('.part-line', p).textContent = parts.join(', ');
     });
