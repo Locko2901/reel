@@ -7313,7 +7313,7 @@ fn throwaway_signing_pem() -> &'static str {
     static PEM: std::sync::OnceLock<String> = std::sync::OnceLock::new();
     PEM.get_or_init(|| {
         use rsa::pkcs1::EncodeRsaPrivateKey;
-        let key = rsa::RsaPrivateKey::new(&mut rand::thread_rng(), 2048).expect("a throwaway key");
+        let key = rsa::PrivateKey::new(&mut rand::rng(), 2048).expect("a throwaway key");
         key.to_pkcs1_pem(rsa::pkcs1::LineEnding::LF)
             .expect("pem")
             .to_string()
