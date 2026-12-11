@@ -52,7 +52,7 @@ jobs:
               exit 1
             else
               file=$(desktop/ci/fetch-pinned.sh "$pin" "$field" "$RUNNER_TEMP/copies")
-              gh release upload "$TAG" "$file"
+              gh release upload "$TAG" "$file" < /dev/null
               echo "$name uploaded"
             fi
           done
