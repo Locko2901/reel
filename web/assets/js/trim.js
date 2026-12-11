@@ -24,7 +24,7 @@ export function trimmer(el, o) {
   };
   const setStart = (t) => { if (!ready()) return; o.set('start', Math.min(Math.max(0, t), o.range().end - o.shortest)); o.redraw(); };
   const setEnd = (t) => { if (!ready()) return; o.set('end', Math.max(Math.min(o.whole(), t), o.range().start + o.shortest)); o.redraw(); };
-  const at = (t) => `${(t / o.whole()) * 100}%`;
+  const pct = (t) => (t / o.whole()) * 100, at = (t) => `${pct(t)}%`;
   const xToTime = (x) => { const r = el.strip.getBoundingClientRect(); return Math.min(o.whole(), Math.max(0, ((x - r.left) / r.width) * o.whole())); };
   let dragging = null;
   for (const [h, which] of [[el.hs, 'start'], [el.he, 'end']]) {
@@ -61,7 +61,7 @@ export function trimmer(el, o) {
       el.ticks.replaceChildren(...kf.map((t) => { const i = document.createElement('i'); i.style.left = at(t); return i; }));
     },
     draw() {
-      const { start, end } = o.range(), l = (start / o.whole()) * 100, r = (end / o.whole()) * 100;
+      const { start, end } = o.range(), l = pct(start), r = pct(end);
       el.shadeL.style.width = `${l}%`; el.shadeR.style.left = `${r}%`;
       el.range.style.left = `${l}%`; el.range.style.width = `${r - l}%`;
       el.hs.style.left = `calc(${l}% - 3px)`; el.he.style.left = `calc(${r}% - 3px)`;
