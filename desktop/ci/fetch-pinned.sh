@@ -12,6 +12,7 @@ ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 COPIES='
 desktop/ffmpeg/pinned.json
 desktop/ffmpeg/pinned-linux.json
+desktop/obs/pinned.json
 '
 COPY_URL="${PINNED_COPIES_URL:-https://github.com/Locko2901/reel/releases/download/pinned-copies}"
 

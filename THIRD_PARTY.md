@@ -22,8 +22,12 @@ beside it. Its complete source is the release's own archive,
 `OBS-Studio-33.0.3-Sources.tar.gz`, which every reel release that ships OBS carries as an
 asset, and the upstream tag
 [obsproject/obs-studio 33.0.3](https://github.com/obsproject/obs-studio/tree/33.0.3). The
-version reel pins is in [`desktop/obs/pinned.json`](desktop/obs/pinned.json). On Linux, reel uses
-the OBS your distribution installed and ships none.
+version reel pins is in [`desktop/obs/pinned.json`](desktop/obs/pinned.json). Its Windows zip,
+its source archive and its Ubuntu package (which only reel's test with the real OBS installs),
+unchanged, are also on this repository's release
+[`pinned-copies`](https://github.com/Locko2901/reel/releases/tag/pinned-copies), which the
+builds and that test download from when OBS's address does not answer. On Linux, reel uses the
+OBS your distribution installed and ships none.
 
 ## ffmpeg and ffprobe
 

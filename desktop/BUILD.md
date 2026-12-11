@@ -269,9 +269,10 @@ size and the checksum in both pins, to the two builds of one autobuild.
 `desktop/ci/fetch-pinned.sh` is the one fetch of a pinned download, which `fetch-ffmpeg.sh` and
 `fetch-obs.sh` both run: it keeps the file in the cache folder, downloads it from the pinned URL
 when it is not there, and refuses a file whose SHA-256 is not the pin's. For each pin in its
-`COPIES` list, both ffmpeg pins, it then tries our copy of the same file when the pinned URL
-fails: an asset of this repository's release `pinned-copies`. The SHA-256 decides wherever the
-file came from. `PINNED_COPIES_URL` points the fallback at another address, for a test.
+`COPIES` list, both ffmpeg pins and OBS's, it then tries our copy of the same file when the
+pinned URL fails: an asset of this repository's release `pinned-copies`. The SHA-256 decides
+wherever the file came from. `PINNED_COPIES_URL` points the fallback at another address, for a
+test.
 
 The workflow `copies.yml` fills the release. On a push to main that touches a pin or the list,
 it downloads each listed file the release lacks from its pinned URL, checks its SHA-256 and
