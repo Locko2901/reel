@@ -30,18 +30,16 @@ the OBS your distribution installed and ships none.
 Under the GNU General Public License version 3 (these builds include GPL libraries such as
 x264). Their licence text ships beside them as `ffmpeg-LICENSE.txt`.
 
-- **Windows installers**: ffmpeg 9.0.2, the "essentials" build by
-  [gyan.dev](https://www.gyan.dev/ffmpeg/builds/), pinned in
-  [`desktop/ffmpeg/pinned.json`](desktop/ffmpeg/pinned.json). The build page lists every
-  library in it with its version.
-- **AppImage and .deb**: ffmpeg 9.0.2, the GPL build `n9.0.2-17-g2a571b6068` by
-  [BtbN](https://github.com/BtbN/FFmpeg-Builds) of 2026-09-30
-  (`autobuild-2026-09-30-13-08`), pinned in
+- **Windows installers, AppImage and .deb**: ffmpeg 9.0.2, the GPL build
+  `n9.0.2-17-g2a571b6068` by [BtbN](https://github.com/BtbN/FFmpeg-Builds) of 2026-09-30
+  (`autobuild-2026-09-30-13-08`): win64 for Windows, pinned in
+  [`desktop/ffmpeg/pinned.json`](desktop/ffmpeg/pinned.json), and linux64 for Linux, pinned in
   [`desktop/ffmpeg/pinned-linux.json`](desktop/ffmpeg/pinned-linux.json). Its build scripts at
   that tag name every library and its version.
 - **Source**: FFmpeg's own at the matching release,
   [FFmpeg n9.0.2](https://github.com/FFmpeg/FFmpeg/tree/n9.0.2) (BtbN's build is commit
-  `2a571b6068` on the `release/9.0` branch), and each library's from the build pages above.
+  `2a571b6068` on the `release/9.0` branch), and each library's where BtbN's build scripts at
+  that tag take it from.
 - **The server's image**: [jellyfin-ffmpeg](https://github.com/jellyfin/jellyfin-ffmpeg) 7
   (GPL 3), installed from Jellyfin's Debian repository, with the Intel media driver
   (`intel-media-va-driver-non-free`, MIT, from Debian's non-free section) and libva (MIT).

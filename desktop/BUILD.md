@@ -256,12 +256,12 @@ nothing while a resource is missing.
 
 | Pin | Build |
 |---|---|
-| `desktop/ffmpeg/pinned.json` | Windows: gyan.dev's essentials build of an ffmpeg release, static, GPL v3, with libx264, NVENC, AMF and QSV; the checksum is the one gyan.dev publishes |
-| `desktop/ffmpeg/pinned-linux.json` | Linux: BtbN's GPL build of the same release, static but for glibc, from a month's last build, which BtbN keeps; the checksum is the one GitHub publishes |
+| `desktop/ffmpeg/pinned.json` | Windows: BtbN's GPL build of an ffmpeg release for win64, static, with libx264, NVENC, AMF and QSV, from a month's last build, which BtbN keeps; the checksum is the one GitHub publishes |
+| `desktop/ffmpeg/pinned-linux.json` | Linux: the linux64 build of the same autobuild, static but for glibc; the checksum is the one GitHub publishes |
 
 Debian's own ffmpeg would not do for the Linux app: it links Debian 12's libraries and would
-break on any other distribution. To move to a newer ffmpeg, change the URL, the version and
-the checksum in the pin.
+break on any other distribution. To move to a newer ffmpeg, change the URL, the version, the
+size and the checksum in both pins, to the two builds of one autobuild.
 
 ## No console windows
 
