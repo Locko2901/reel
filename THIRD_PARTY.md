@@ -35,7 +35,10 @@ x264). Their licence text ships beside them as `ffmpeg-LICENSE.txt`.
   (`autobuild-2026-09-30-13-08`): win64 for Windows, pinned in
   [`desktop/ffmpeg/pinned.json`](desktop/ffmpeg/pinned.json), and linux64 for Linux, pinned in
   [`desktop/ffmpeg/pinned-linux.json`](desktop/ffmpeg/pinned-linux.json). Its build scripts at
-  that tag name every library and its version.
+  that tag name every library and its version. Both archives, unchanged, are also on this
+  repository's release
+  [`pinned-copies`](https://github.com/Locko2901/reel/releases/tag/pinned-copies), which the
+  builds download from when BtbN's address does not answer.
 - **Source**: FFmpeg's own at the matching release,
   [FFmpeg n9.0.2](https://github.com/FFmpeg/FFmpeg/tree/n9.0.2) (BtbN's build is commit
   `2a571b6068` on the `release/9.0` branch), and each library's where BtbN's build scripts at

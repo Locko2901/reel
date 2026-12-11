@@ -9,5 +9,5 @@
   "source": "https://ffmpeg.org/download.html#releases",
   "build_page": "https://github.com/BtbN/FFmpeg-Builds",
   "encoders": "libx264, h264_nvenc, h264_amf, h264_qsv (libvpl)",
-  "note": "The win64 build of the autobuild pinned-linux.json pins, so Windows and Linux carry the same ffmpeg; the checksum is the one GitHub publishes for the asset. desktop/ci/fetch-ffmpeg.sh refuses a download that does not match it."
+  "note": "The win64 build of the autobuild pinned-linux.json pins, so Windows and Linux carry the same ffmpeg; the checksum is the one GitHub publishes for the asset. desktop/ci/fetch-ffmpeg.sh refuses a download that does not match it, from BtbN or from our copy."
 }

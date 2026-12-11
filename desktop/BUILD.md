@@ -243,9 +243,10 @@ so the AppImage and the .deb hold the same app. The image is Debian 12, so both 
 
 Standalone mode runs reel's own pipeline on the PC, so the app ships ffmpeg and ffprobe
 beside it as Tauri sidecars. `desktop/ci/fetch-ffmpeg.sh` downloads the pinned build once
-into the cargo volume, refuses it when its SHA-256 does not match, and puts ffmpeg, ffprobe
-and ffmpeg's licence under `desktop/app/binaries/` (ignored by git) with the target triple in
-the name, which is where `bundle.externalBin` in `tauri.conf.json` looks.
+into the cargo volume, from BtbN or from our copy (below), refuses it when its SHA-256 does not
+match, and puts ffmpeg, ffprobe and ffmpeg's licence under `desktop/app/binaries/` (ignored by
+git) with the target triple in the name, which is where `bundle.externalBin` in
+`tauri.conf.json` looks.
 
 Beside them goes `licences.html`, the licence page of the server's crates and the app's
 (`ci/licence-page.sh`, as the server serves it at `/licences`), a resource in
@@ -262,6 +263,26 @@ nothing while a resource is missing.
 Debian's own ffmpeg would not do for the Linux app: it links Debian 12's libraries and would
 break on any other distribution. To move to a newer ffmpeg, change the URL, the version, the
 size and the checksum in both pins, to the two builds of one autobuild.
+
+## Our copies of the pinned downloads
+
+`desktop/ci/fetch-pinned.sh` is the one fetch of a pinned download, which `fetch-ffmpeg.sh` and
+`fetch-obs.sh` both run: it keeps the file in the cache folder, downloads it from the pinned URL
+when it is not there, and refuses a file whose SHA-256 is not the pin's. For each pin in its
+`COPIES` list, both ffmpeg pins, it then tries our copy of the same file when the pinned URL
+fails: an asset of this repository's release `pinned-copies`. The SHA-256 decides wherever the
+file came from. `PINNED_COPIES_URL` points the fallback at another address, for a test.
+
+The workflow `copies.yml` fills the release. On a push to main that touches a pin or the list,
+it downloads each listed file the release lacks from its pinned URL, checks its SHA-256 and
+uploads it, and makes the release when there is none. A file of the same name with another
+checksum on the release fails the job: replace it by hand. A pin joins the copies with one line
+in `COPIES`, and every URL in that pin gets its copy.
+
+The release is a prerelease, and its tag is no version, so nothing takes it for a version of
+reel: GitHub never makes a prerelease the latest release, which the update checks and the
+download links follow; the server's list of releases and `fetch-previous.sh` skip prereleases;
+release-please passes over a tag with no version in it.
 
 ## No console windows
 
