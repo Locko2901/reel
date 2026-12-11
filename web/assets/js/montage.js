@@ -1,11 +1,6 @@
 import { $, $$, api, toast, fmt } from './lib.js';
 import { trimmer } from './trim.js';
-
-const two = (n) => String(n).padStart(2, '0');
-export const words = (seconds) => {
-  const s = Math.round(seconds), h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60);
-  return h ? `${h}:${two(m)}:${two(s % 60)}` : `${m}:${two(s % 60)}`;
-};
+import { clock } from './format.js';
 
 const SHORTEST = 0.5;
 
@@ -92,7 +87,7 @@ export function montage() {
     const p = seq ? seqPart : sel;
     const all = used().reduce((t, q) => t + length(q), 0);
     const at = p && used().includes(p) ? before(p) + Math.min(length(p), Math.max(0, video.currentTime - start(p))) : 0;
-    $('#m-now').textContent = `${words(at)} of ${words(total())}`;
+    $('#m-now').textContent = `${clock(at)} of ${clock(total())}`;
     $('#m-head').style.left = `${all ? (at / all) * 100 : 0}%`;
     $('#m-head').hidden = !p || !used().includes(p);
     if (p && sel === p) trim.head(video.currentTime);
@@ -138,7 +133,7 @@ export function montage() {
   function renderPart() {
     const p = sel; if (!p) return;
     trim.draw();
-    $('#m-trim-len').textContent = trimmed(p) ? `${words(length(p))} of ${words(full(p))}` : `all ${words(full(p))}`;
+    $('#m-trim-len').textContent = trimmed(p) ? `${clock(length(p))} of ${clock(full(p))}` : `all ${clock(full(p))}`;
     show();
   }
   $('#m-set-start').onclick = trim.startHere;
@@ -154,12 +149,12 @@ export function montage() {
   function show() {
     const u = used(), n = u.length;
     const joinWords = join.value === 'cut' ? '' : `, ${join.value === 'fade' ? 'crossfades' : 'fades through black'} of ${joinLen.value} s`;
-    sum.textContent = `${n} ${n === 1 ? 'clip' : 'clips'}, ${words(total())} together${joinWords}`;
+    sum.textContent = `${n} ${n === 1 ? 'clip' : 'clips'}, ${clock(total())} together${joinWords}`;
     joinBox.hidden = join.value === 'cut';
     rows().forEach((p) => {
       p.classList.toggle('left-out', !u.includes(p));
       const v = vol(p);
-      const parts = [trimmed(p) ? `${fmt(start(p))} to ${fmt(end(p))}, ${words(length(p))} of ${words(full(p))}` : words(full(p))];
+      const parts = [trimmed(p) ? `${fmt(start(p))} to ${fmt(end(p))}, ${clock(length(p))} of ${clock(full(p))}` : clock(full(p))];
       if (v !== 1) parts.push(v === 0 ? 'silent' : `${Math.round(v * 100)}% volume`);
       $('.part-line', p).textContent = parts.join(', ');
     });
@@ -172,7 +167,7 @@ export function montage() {
       b.dataset.id = p.dataset.id;
       b.style.flexGrow = String(length(p) / all);
       b.style.setProperty('--poster', `url("${p.dataset.poster}")`);
-      b.title = `${i + 1}. ${p.dataset.title}, ${words(length(p))}`;
+      b.title = `${i + 1}. ${p.dataset.title}, ${clock(length(p))}`;
       b.setAttribute('aria-label', b.title);
       const t = document.createElement('span');
       t.textContent = `${i + 1}. ${p.dataset.title}`;
