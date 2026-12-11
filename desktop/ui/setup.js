@@ -1,7 +1,7 @@
 // The bundled OBS's setup, saved at Finish; OBS runs on the defaults meanwhile so the audio step has levels.
 // Without one (reel light), or with Use my own OBS, the steps for an OBS of one's own: the
 // connection is saved as it is left, so the replay buffer's step shows what reel finds there.
-import { $, $$, invoke, listen, toast } from './shell.js';
+import { $, $$, MARK, invoke, listen, toast } from './shell.js';
 import { isOn, setOn } from './assets/js/switch.js';
 import { keycaps, recorder, recordersOffOnLeave } from './hotkeys.js';
 import { noiseHelp, noiseOptions, ownMicWords } from './noise.js';
@@ -1034,6 +1034,7 @@ function bind() {
 }
 
 async function main() {
+  $('header.top .wordmark').insertAdjacentHTML('afterbegin', MARK);
   bind();
   try {
     settings = await invoke('settings_get');
