@@ -716,28 +716,24 @@ pub async fn clip(
             });
         }
     }
-    let edit_from = current
-        .as_ref()
-        .filter(|c| c.kind == "cut")
-        .and_then(|c| {
-            let r: reel_core::CutRecipe = serde_json::from_str(c.recipe.as_deref()?).ok()?;
-            let (start, end) = r.range_on(whole);
-            Some((
-                c.label(),
-                json!({
-                    "label": c.label(),
-                    "start": start,
-                    "end": end,
-                    "mute": r.mute,
-                    "gain_db": r.gain_db,
-                    "normalize": r.loudness.is_some(),
-                    "tracks": r.tracks.as_ref().map(|t| t.iter().map(|x| json!({ "on": x.on, "gain_db": x.gain_db })).collect::<Vec<_>>()),
-                    "reframe": r.reframe.map(|f| json!({ "shape": f.shape.words(), "x": f.x })),
-                    "fade_in": r.fade_in,
-                    "fade_out": r.fade_out,
-                }),
-            ))
-        });
+    let edit_from = versions.iter().find(|v| v.current).and_then(|v| {
+        let (r, (start, end)) = (v.recipe.as_ref()?, v.range?);
+        Some((
+            v.label.clone(),
+            json!({
+                "label": v.label,
+                "start": start,
+                "end": end,
+                "mute": r.mute,
+                "gain_db": r.gain_db,
+                "normalize": r.loudness.is_some(),
+                "tracks": r.tracks.as_ref().map(|t| t.iter().map(|x| json!({ "on": x.on, "gain_db": x.gain_db })).collect::<Vec<_>>()),
+                "reframe": r.reframe.map(|f| json!({ "shape": f.shape.words(), "x": f.x })),
+                "fade_in": r.fade_in,
+                "fade_out": r.fade_out,
+            }),
+        ))
+    });
     let keyframes_json = match &master {
         Some(m) if m.is_ready() => {
             keyframes_cached(&st, &st.ctx.config().abs(m.path.as_deref().unwrap())).await
