@@ -217,7 +217,7 @@ function bindPoster(id, video, onCurrent) {
   };
 }
 
-function audioEditor(id, video, root, toMaster, onChange) {
+function audioEditor(id, video, onMaster, toMaster, onChange) {
   let info = {}; try { info = JSON.parse($('#level-json').textContent) || {}; } catch {}
   const mute = $('#mute'), range = $('#gain'), num = $('#gain-num'), reset = $('#gain-reset'), norm = $('#normalize'), normWhy = $('#normalize-why'), vol = $('#vol'), line = $('#level-line');
   const rows = $$('#tracks [data-track]').map((row, i) => ({ i, row, name: $('.track-name', row).textContent, mute: $('button[role="switch"]', row), range: $('input[type="range"]', row), num: $('input[type="number"]', row), vol: $('.vol', row), gain: 0 }));
@@ -231,7 +231,6 @@ function audioEditor(id, video, root, toMaster, onChange) {
   const changed = () => info.audio && !isOn(mute) && (gainDb !== 0 || isOn(norm) || (multi && !asItWas()));
   const room = () => Math.round((info.ceiling - info.peak) * 10) / 10;
   const levelling = () => Math.round((info.target - info.loudness) * 10) / 10;
-  const onMaster = () => (video.dataset.rid || root.dataset.current) === root.dataset.master;
   const mixing = () => graph?.tracks && onMaster();
   function follow() {
     const els = () => graph.tracks.map(t => t.el);
@@ -505,17 +504,16 @@ function trimEditor(id, video, duration, fps, titleField) {
     tStart.value = fmt(st.start); tEnd.value = fmt(st.end); tLen.textContent = seconds(st.end - st.start);
     $$('i', kfHost).forEach((i, n) => i.classList.toggle('near', Math.abs(kf[n] - st.start) <= frame + 0.001));
     syncPreview();
-    const trimmed = st.start > 0.0005 || st.end < duration - 0.05;
     const sound = audio && audio.changed() ? ` The audio is encoded again at ${audio.kbit} kbit/s, ${audio.words()}.` : '';
     const btn = $('#render');
     const asFrom = from && fromBody !== null && Math.abs(st.start - from.start) < 0.001 && Math.abs(st.end - Math.min(duration, from.end)) < 0.001 && JSON.stringify(audio.body()) === fromBody && JSON.stringify(picture()) === fromPicture;
     if (btn && !btn.dataset.rendering) btn.disabled = !!asFrom;
     const ok = (t) => ['span', 'st-ok', t], warn = (t) => ['span', 'st-warn', t], key = (t) => ['kbd', '', t];
     if (asFrom) { writeLine(plan, `this is ${from.label} as it is: move a handle or change the sound or picture to make a new version from it`); return; }
-    if (!trimmed && !isOn(mute) && !sound && !pictured()) { writeLine(plan, 'nothing selected yet: drag the handles, or press ', key('i'), ' and ', key('o'), ' while the video plays'); return; }
+    if (!trimmed() && !isOn(mute) && !sound && !pictured()) { writeLine(plan, 'nothing selected yet: drag the handles, or press ', key('i'), ' and ', key('o'), ' while the video plays'); return; }
     if (pictured()) { writeLine(plan, warn('re-encode'), `, ${pictureWords()}: the whole cut is encoded again, which takes a while.${sound}`); return; }
-    if (!trimmed && isOn(mute)) { writeLine(plan, ok('stream copy'), ', the audio track is dropped and the video is untouched.'); return; }
-    if (!trimmed) { writeLine(plan, ok('video copied'), `, the whole clip as a new version with the video untouched.${sound}`); return; }
+    if (!trimmed() && isOn(mute)) { writeLine(plan, ok('stream copy'), ', the audio track is dropped and the video is untouched.'); return; }
+    if (!trimmed()) { writeLine(plan, ok('video copied'), `, the whole clip as a new version with the video untouched.${sound}`); return; }
     if (onKeyframe(st.start) && sound) writeLine(plan, ok('video copied'), `, the start sits on a keyframe, so the video is cut without encoding it again.${sound}`);
     else if (onKeyframe(st.start)) writeLine(plan, ok('stream copy'), ', the start sits on a keyframe, so this cut takes about a second and loses nothing.');
     else { const k = nearestKf(st.start); writeLine(plan, warn('re-encode'), `, the start is between keyframes${k !== null ? ` (nearest at ${fmt(k)})` : ''}; the whole cut is encoded again, which takes a while but cuts exactly here.${sound}`); }
@@ -540,7 +538,7 @@ function trimEditor(id, video, duration, fps, titleField) {
   tEnd.addEventListener('change', () => { const t = parseTime(tEnd.value); if (!isNaN(t)) setEnd(t); else render(); });
   snap.addEventListener('change', () => { if (isOn(snap)) setStart(snapIf(st.start)); });
   let fromBody = null, fromPicture = '{}';
-  audio = audioEditor(id, video, root, masterPlaying, () => render());
+  audio = audioEditor(id, video, onOriginal, masterPlaying, () => render());
   if (from) {
     audio.apply(from); fromBody = JSON.stringify(audio.body());
     if (reframe && from.reframe) { reframe.value = from.reframe.shape; reframeX.value = String(from.reframe.x); }
