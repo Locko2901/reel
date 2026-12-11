@@ -78,7 +78,7 @@ setting that takes effect at the next start.
 
 Hover the question mark beside a name, or reach it with Tab, to see what the setting does. A
 click, or a tap on a phone, keeps it open until you click elsewhere or press Esc. A page's name
-and some groups have one too, for what the whole page or group is about.
+and every group have one too, for what the whole page or group is about.
 
 **Filter settings**, at the top right, finds a setting by its name or by the words of its
 explanation: a setting found by those words alone shows them under its name while the filter is
