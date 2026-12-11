@@ -8,6 +8,7 @@ __pycache__/
 /.ffmpeg-cache
 /desktop/app/obs
 /.obs-cache
+/.obs-image
 /desktop/app/nsis/reel-stop.exe
 /desktop/app/nsis/reel-elevate.exe
 /desktop/.wine-standins

@@ -323,9 +323,12 @@ OBS_E2E_IMAGE ?= reel-obs-e2e:local
 OBS_LINUX_URL = $(shell sed -n 's/.*"linux_url": *"\([^"]*\)".*/\1/p' desktop/obs/pinned.json)
 OBS_LINUX_SHA = $(shell sed -n 's/.*"linux_sha256": *"\([^"]*\)".*/\1/p' desktop/obs/pinned.json)
 OBS_UBUNTU = $(shell sed -n 's/.*"linux_ubuntu": *"\([^"]*\)".*/\1/p' desktop/obs/pinned.json)
+# OBS's package comes through fetch-obs.sh, which falls back to our copy, and is the build's
+# whole context; the image checks its SHA-256 again before installing it.
 desktop-obs-image: ## The image for the run with the real OBS
-	docker build -t $(OBS_E2E_IMAGE) --build-arg UBUNTU=$(OBS_UBUNTU) --build-arg OBS_URL=$(OBS_LINUX_URL) \
-	  --build-arg OBS_SHA256=$(OBS_LINUX_SHA) -f desktop/ci/obs.Dockerfile desktop/ci
+	rm -rf .obs-image && desktop/ci/fetch-obs.sh linux .obs-image
+	docker build -t $(OBS_E2E_IMAGE) --build-arg UBUNTU=$(OBS_UBUNTU) --build-arg OBS_DEB=$(notdir $(OBS_LINUX_URL)) \
+	  --build-arg OBS_SHA256=$(OBS_LINUX_SHA) -f desktop/ci/obs.Dockerfile .obs-image
 
 desktop-obs-e2e: desktop-linux desktop-obs-image ## The Linux build with the real OBS under Xvfb
 	docker run --rm --network host --user $(shell id -u):$(shell id -g) \
