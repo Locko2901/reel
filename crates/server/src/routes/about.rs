@@ -194,13 +194,11 @@ pub fn view(standalone: bool, ffmpeg: Option<&str>) -> AboutView {
             "in reel for Windows (the installer with OBS), unmodified; GNU GPL 2.0 or later, its text in the install folder",
         )
     }];
-    let ffmpeg_where = if standalone {
-        match &here {
-            Some(v) => format!("{v} runs every probe and encode of the library on this PC: in every download of the app, gyan.dev's build on Windows, BtbN's on Linux; GNU GPL 3.0, its text beside it"),
-            None => "in every download of the app, gyan.dev's build on Windows, BtbN's on Linux, for the library on this PC; GNU GPL 3.0, its text beside it".into(),
-        }
-    } else {
-        "in every download of the app, gyan.dev's build on Windows, BtbN's on Linux; GNU GPL 3.0, its text beside it".into()
+    let shipped = "in every download of the app, BtbN's build on Windows and on Linux";
+    let ffmpeg_where = match (standalone, &here) {
+        (true, Some(v)) => format!("{v} runs every probe and encode of the library on this PC: {shipped}; GNU GPL 3.0, its text beside it"),
+        (true, None) => format!("{shipped}, for the library on this PC; GNU GPL 3.0, its text beside it"),
+        (false, _) => format!("{shipped}; GNU GPL 3.0, its text beside it"),
     };
     credits.push(AboutRow {
         links: vec![link(
