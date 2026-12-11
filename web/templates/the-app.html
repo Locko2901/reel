@@ -1,0 +1,9 @@
+{%- import "head.html" as h -%}
+{#- The app's installers, each with who it is for and its download once this server has it; `tip` puts the group's line behind its question mark. #}
+{%- macro the_app(apps, tip) -%}
+<header>{% call h::head("The app", "for the PC games are played on: it uploads what OBS saves, and Save and share copies a link with one key", "devices#the-app", false, tip) %}</header>
+      <div class="body flush">
+        {% for a in apps %}<div class="srow"><div class="slabel"><b>{{ a.name }}</b><span class="shelp">{{ a.who }}</span></div><div class="sctl">{% if let Some(u) = a.url %}<a class="btn" href="{{ u }}" download>Download, {{ a.size }}</a>{% else %}<span class="muted small">not on this server yet: it fetches its version's installers from the release, at start and once a day</span>{% endif %}</div></div>
+        {% endfor %}
+      </div>
+{%- endmacro -%}

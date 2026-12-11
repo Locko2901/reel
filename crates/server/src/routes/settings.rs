@@ -1432,6 +1432,7 @@ mod tests {
         want.retain(|d| !d.is_empty());
         for source in [
             include_str!("../../../../web/templates/settings.html"),
+            include_str!("../../../../web/templates/the-app.html"),
             include_str!("../../../../web/templates/about.html"),
             include_str!("../../../../desktop/ui/index.html"),
             include_str!("../../../../desktop/ui/games.js"),
