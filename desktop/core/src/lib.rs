@@ -34,6 +34,7 @@ pub mod update_steps;
 pub mod uploader;
 pub mod watcher;
 pub mod webview;
+pub mod why;
 
 #[cfg(test)]
 pub(crate) mod mock;

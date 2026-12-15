@@ -21,6 +21,7 @@ use reel_desktop_core::settings::{
 use reel_desktop_core::shape::{Shape, ShapeHealth, ShapeJobs, ShapeSection, ShapeWho};
 use reel_desktop_core::uploader::{self, Control, Progress, UploadMeta};
 use reel_desktop_core::watcher::{self, Found, WatchConfig};
+use reel_desktop_core::why::Why;
 use std::collections::{HashMap, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -3455,6 +3456,7 @@ impl Runtime {
         let (tx, mut prx) = mpsc::unbounded_channel::<Progress>();
         let rt = self.clone();
         let p = path.to_path_buf();
+        let of_library = library.is_some();
         let progress_task = tauri::async_runtime::spawn(async move {
             let mut last = std::time::Instant::now() - Duration::from_secs(1);
             while let Some(pr) = prx.recv().await {
@@ -3470,11 +3472,24 @@ impl Runtime {
                             _ => {}
                         }
                     }
-                    if let Progress::Retrying { reason, in_secs } = &pr {
+                    if let Progress::Retrying {
+                        reason, in_secs, ..
+                    } = &pr
+                    {
                         g.last_error = Some(format!("{reason}; again in {in_secs} s"));
                     }
+                    if of_library {
+                        // the library's run says on the clip's row what its upload waits for
+                        g.carry.waiting = match &pr {
+                            Progress::Retrying { why, .. } => Some(why.to_string()),
+                            _ => None,
+                        };
+                    }
                 }
-                if last.elapsed() > Duration::from_millis(400) {
+                // a wait shows at once: nothing else may follow it for a while
+                if last.elapsed() > Duration::from_millis(400)
+                    || matches!(pr, Progress::Retrying { .. })
+                {
                     last = std::time::Instant::now();
                     rt.push_status();
                 }
@@ -3559,7 +3574,7 @@ impl Runtime {
                 }
             }
             Err(e) => {
-                let reason = e.to_string();
+                let reason = Why::upload(&e, path).to_string();
                 {
                     let mut g = self.lock();
                     let _ = g.ledger.mark_failed(path, &reason);
@@ -3569,12 +3584,12 @@ impl Runtime {
                     if matches!(e, uploader::UploadError::Unauthorized) {
                         g.api = None;
                         g.who = None;
-                        g.pair_line = Some(reason.clone());
+                        g.pair_line = Some(e.to_string());
                     } else {
                         g.last_error = Some(reason.clone());
                     }
                 }
-                tracing::warn!(path = %path.display(), error = %reason, "upload failed");
+                tracing::warn!(path = %path.display(), error = %e, "upload failed");
                 if library.is_none() {
                     notify::show(&self.app, "Upload failed", &reason);
                 }

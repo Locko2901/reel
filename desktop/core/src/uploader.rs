@@ -1,5 +1,6 @@
 //! One file to the server, resumable, paced, and retried until cancelled.
 use crate::api::{Api, ApiError, ClipStatus, Created, NewUpload, ShareAnswer};
+use crate::why::Why;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -56,12 +57,32 @@ impl Control {
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Progress {
-    Hashing { done: u64, total: u64 },
-    Uploading { sent: u64, total: u64 },
-    Paused { sent: u64, total: u64 },
-    Retrying { reason: String, in_secs: u64 },
-    Done { clip_id: String, deduped: bool },
-    Failed { reason: String },
+    Hashing {
+        done: u64,
+        total: u64,
+    },
+    Uploading {
+        sent: u64,
+        total: u64,
+    },
+    Paused {
+        sent: u64,
+        total: u64,
+    },
+    /// The server did not answer or could not take it; another try in `in_secs`. `why` is
+    /// what a row says while it waits.
+    Retrying {
+        reason: String,
+        in_secs: u64,
+        why: Why,
+    },
+    Done {
+        clip_id: String,
+        deduped: bool,
+    },
+    Failed {
+        reason: String,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -83,6 +104,20 @@ pub enum UploadError {
     Failed(String),
     #[error("{0}")]
     Io(#[from] std::io::Error),
+    /// The server's answer to an upload, kept whole for the words its row shows.
+    #[error("{0}")]
+    Api(ApiError),
+    /// The file changed while it went up.
+    #[error("{0}")]
+    Changed(String),
+}
+
+/// An answer to an upload: unpaired, or kept whole.
+fn answer(e: ApiError) -> UploadError {
+    match e {
+        ApiError::Unauthorized => UploadError::Unauthorized,
+        other => UploadError::Api(other),
+    }
 }
 
 impl From<ApiError> for UploadError {
@@ -239,17 +274,18 @@ async fn pause_for(
     ctl: &Control,
     tx: &mpsc::UnboundedSender<Progress>,
     backoff: &mut Backoff,
-    why: &str,
+    e: &ApiError,
 ) -> Result<(), UploadError> {
     let d = backoff.next_delay();
     tracing::warn!(
-        reason = why,
+        reason = %e,
         wait_secs = d.as_secs_f64(),
         "upload will retry"
     );
     let _ = tx.send(Progress::Retrying {
-        reason: why.to_string(),
+        reason: e.to_string(),
         in_secs: d.as_secs(),
+        why: Why::api(e),
     });
     tokio::select! {
         _ = ctl.cancel.cancelled() => Err(UploadError::Cancelled),
@@ -296,7 +332,10 @@ pub async fn upload_file(
     let ptx = tx.clone();
     let sha = tokio::select! {
         _ = ctl.cancel.cancelled() => return Err(UploadError::Cancelled),
-        r = crate::hash::sha256_file(path, move |done| { let _ = ptx.send(Progress::Hashing { done, total }); }) => r.map_err(|e| UploadError::Failed(format!("cannot hash {}: {e}", path.display())))?,
+        r = crate::hash::sha256_file(path, move |done| { let _ = ptx.send(Progress::Hashing { done, total }); }) => r.map_err(|e| match e.downcast::<std::io::Error>() {
+            Ok(io) => UploadError::Io(io),
+            Err(e) => UploadError::Failed(format!("cannot hash {}: {e}", path.display())),
+        })?,
     };
     tracing::info!(file = %name, size = total, sha = %&sha[..12], "upload starts");
     let new = NewUpload {
@@ -321,10 +360,10 @@ pub async fn upload_file(
         let created = match api.create_upload(&new).await {
             Ok(c) => c,
             Err(e) if e.is_transient() => {
-                pause_for(ctl, &tx, &mut backoff, &e.to_string()).await?;
+                pause_for(ctl, &tx, &mut backoff, &e).await?;
                 continue;
             }
-            Err(e) => return Err(e.into()),
+            Err(e) => return Err(answer(e)),
         };
         backoff.reset();
         let (upload_id, mut offset, chunk) = match created {
@@ -424,7 +463,7 @@ pub async fn upload_file(
                         let _ = tx.send(Progress::Failed {
                             reason: reason.clone(),
                         });
-                        return Err(UploadError::Failed(reason));
+                        return Err(UploadError::Changed(reason));
                     }
                     restarted = true;
                     offset = 0;
@@ -435,13 +474,13 @@ pub async fn upload_file(
                     continue 'create;
                 }
                 Err(e) if e.is_transient() => {
-                    pause_for(ctl, &tx, &mut backoff, &e.to_string()).await?;
+                    pause_for(ctl, &tx, &mut backoff, &e).await?;
                 }
                 Err(e) => {
                     let _ = tx.send(Progress::Failed {
                         reason: e.to_string(),
                     });
-                    return Err(e.into());
+                    return Err(answer(e));
                 }
             }
         }
@@ -469,7 +508,7 @@ async fn send_chunks(
         let len = chunk.min(total - *offset);
         let data = read_at(path, *offset, len).await?;
         if data.len() as u64 != len {
-            return Err(UploadError::Failed(format!(
+            return Err(UploadError::Changed(format!(
                 "{} shrank while uploading",
                 path.display()
             )));
@@ -493,16 +532,14 @@ async fn send_chunks(
             Err(ApiError::Conflict { offset: None, .. }) => {
                 match api.upload_status(upload_id).await {
                     Ok(s) => *offset = s.offset,
-                    Err(e) if e.is_transient() => {
-                        pause_for(ctl, tx, backoff, &e.to_string()).await?
-                    }
+                    Err(e) if e.is_transient() => pause_for(ctl, tx, backoff, &e).await?,
                     Err(ApiError::NotFound) => return Ok(Step::Restart),
-                    Err(e) => return Err(e.into()),
+                    Err(e) => return Err(answer(e)),
                 }
             }
             Err(ApiError::NotFound) => return Ok(Step::Restart),
             Err(e) if e.is_transient() => {
-                pause_for(ctl, tx, backoff, &e.to_string()).await?;
+                pause_for(ctl, tx, backoff, &e).await?;
                 match api.upload_status(upload_id).await {
                     Ok(s) => *offset = s.offset,
                     Err(ApiError::NotFound) => return Ok(Step::Restart),
@@ -513,7 +550,7 @@ async fn send_chunks(
                 let _ = tx.send(Progress::Failed {
                     reason: e.to_string(),
                 });
-                return Err(e.into());
+                return Err(answer(e));
             }
         }
     }
@@ -590,16 +627,36 @@ pub enum Carried {
     Done,
     /// Published without some of them: the server had the clip before they were sent.
     Missing,
+    /// The server could not publish the clip: its words, for the log.
+    ClipFailed(String),
+    /// The server could not make some of the edits: how many of how many, and its words for the
+    /// log. Sent again, the server makes them again.
+    EditsFailed {
+        failed: usize,
+        of: usize,
+        error: String,
+    },
 }
 
-/// Waits until the server has published the clip and made each edit named by `keys`; an edit or
-/// the clip that failed there is an error with the server's reason.
+/// How far the server is with a clip's edits, or what it waits for.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Making {
+    Made {
+        made: usize,
+        of: usize,
+    },
+    /// The server did not answer or could not take it; another look follows by itself.
+    Waiting(Why),
+}
+
+/// Waits until the server has published the clip and made each edit named by `keys`, or has
+/// failed the clip or one of them.
 pub async fn carried(
     api: &Api,
     clip_id: &str,
     keys: &[String],
     ctl: &Control,
-    mut on_step: impl FnMut(usize, usize),
+    mut on_step: impl FnMut(Making),
 ) -> Result<Carried, UploadError> {
     let mut backoff = Backoff::new(ctl.retry_base, ctl.retry_max);
     loop {
@@ -608,31 +665,34 @@ pub async fn carried(
         }
         match api.clip(clip_id).await {
             Ok(c) if c.failed() => {
-                return Err(UploadError::Failed(
-                    c.error
-                        .unwrap_or_else(|| "the server could not read the clip".into()),
-                ))
+                return Ok(Carried::ClipFailed(c.error.unwrap_or_default()));
             }
             Ok(c) => {
                 backoff.reset();
                 let mut made = 0;
                 let mut missing = false;
-                for (i, k) in keys.iter().enumerate() {
+                let mut failed = Vec::new();
+                for k in keys {
                     match c.carried.iter().find(|s| &s.key == k) {
                         Some(s) if s.state == "ready" => made += 1,
                         Some(s) if s.state == "failed" => {
-                            let why = s.error.clone().unwrap_or_else(|| "no reason".into());
-                            return Err(UploadError::Failed(format!(
-                                "the server could not make edit {} of {}: {why}",
-                                i + 1,
-                                keys.len()
-                            )));
+                            failed.push(s.error.clone().unwrap_or_default())
                         }
                         Some(_) => {}
                         None => missing = true,
                     }
                 }
-                on_step(made, keys.len());
+                if !failed.is_empty() {
+                    return Ok(Carried::EditsFailed {
+                        failed: failed.len(),
+                        of: keys.len(),
+                        error: failed.join("; "),
+                    });
+                }
+                on_step(Making::Made {
+                    made,
+                    of: keys.len(),
+                });
                 if c.ready && made == keys.len() {
                     return Ok(Carried::Done);
                 }
@@ -641,6 +701,7 @@ pub async fn carried(
                 }
             }
             Err(e) if e.is_transient() => {
+                on_step(Making::Waiting(Why::api(&e)));
                 let d = backoff.next_delay();
                 tokio::select! {
                     _ = ctl.cancel.cancelled() => return Err(UploadError::Cancelled),
@@ -648,7 +709,7 @@ pub async fn carried(
                 }
                 continue;
             }
-            Err(e) => return Err(e.into()),
+            Err(e) => return Err(answer(e)),
         }
         tokio::select! {
             _ = ctl.cancel.cancelled() => return Err(UploadError::Cancelled),
@@ -925,6 +986,22 @@ mod tests {
         cancel.cancel();
         let r = task.await.unwrap();
         assert!(matches!(r, Err(UploadError::Cancelled)), "{r:?}");
+    }
+
+    #[tokio::test]
+    async fn carried_says_what_it_waits_for_while_the_server_is_away() {
+        let api = Api::new("http://127.0.0.1:9", Some("t".into())).unwrap();
+        let (ctl, _pause) = Control::never_paused();
+        let ctl = fast(ctl.paused);
+        let cancel = ctl.cancel.clone();
+        let mut seen = Vec::new();
+        let r = carried(&api, "c", &["k".into()], &ctl, |m| {
+            seen.push(m);
+            cancel.cancel();
+        })
+        .await;
+        assert!(matches!(r, Err(UploadError::Cancelled)), "{r:?}");
+        assert_eq!(seen, vec![Making::Waiting(Why::Away)]);
     }
 
     #[tokio::test]
