@@ -173,6 +173,12 @@ impl View {
             View::Carry => "carry",
         }
     }
+
+    /// The setup and the library's wizard take the whole window, also when the settings sheet
+    /// asked for them: the sheet closes, or it would hide them.
+    fn takes_the_window(self) -> bool {
+        matches!(self, View::Setup | View::Carry)
+    }
 }
 
 pub(crate) fn where_to(url: &Url) -> String {
@@ -623,9 +629,8 @@ pub fn show(app: &AppHandle, view: View, section: Option<&str>) {
             rt.library_let_go();
         }
     }
-    // the wizard takes the whole window, also when the sheet's Connection page opened it
-    if view == View::Carry {
-        crate::sheet::close(app, "the library's wizard");
+    if view.takes_the_window() {
+        crate::sheet::close(app, view.name());
     }
     let view = if view == View::Library && !has_server(app) {
         View::Settings
