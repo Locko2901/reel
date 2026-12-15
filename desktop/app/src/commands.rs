@@ -478,8 +478,8 @@ pub fn page_section(rt: State<'_, Runtime>, section: String, chosen: Option<bool
 }
 
 #[tauri::command]
-pub fn upload_local(rt: State<'_, Runtime>, clip_id: String) -> R<()> {
-    rt.upload_local(&clip_id)
+pub async fn upload_local(rt: State<'_, Runtime>, clip_id: String) -> R<()> {
+    rt.upload_local(&clip_id).await
 }
 
 #[tauri::command]

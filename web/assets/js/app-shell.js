@@ -90,6 +90,8 @@ export function appShell() {
   render = (st) => {
     if (!st) return;
     bar(st, server());
+    const up = $('#select-bar [data-bulk="server"]');
+    if (up) up.hidden = !(st.mode === 'standalone' && st.paired);
     renderVersions(st.versions, st.update_line);
     renderAsk(st.update_ask);
   };

@@ -7,7 +7,7 @@ let shown = '';
 let dismissed = '';
 let wasRunning = false;
 
-function size(b) {
+export function size(b) {
   if (b >= 1e12) return `${(b / 1e12).toFixed(1)} TB`;
   if (b >= 1e9) return `${(b / 1e9).toFixed(1)} GB`;
   if (b >= 1e6) return `${(b / 1e6).toFixed(1)} MB`;

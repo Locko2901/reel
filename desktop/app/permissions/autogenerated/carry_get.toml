@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-carry-get"
+description = "Enables the carry_get command without any pre-configured scope."
+commands.allow = ["carry_get"]
+
+[[permission]]
+identifier = "deny-carry-get"
+description = "Denies the carry_get command without any pre-configured scope."
+commands.deny = ["carry_get"]

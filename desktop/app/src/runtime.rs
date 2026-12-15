@@ -237,6 +237,8 @@ pub struct Inner {
     pub obs_since: Option<std::time::SystemTime>,
     /// What Discord shows friends, and the task that tells it.
     pub discord: crate::presence::Discord,
+    /// The library on this PC on its way to the server, and the wizard's choices meanwhile.
+    pub carry: crate::carry::State,
 }
 
 /// What went wrong with the server, in words and in code, and when the next try is.
@@ -493,6 +495,7 @@ impl Runtime {
             }
         }
         let ledger = Ledger::load(&paths.ledger_file())?;
+        let carry = crate::carry::State::load(&paths.carry_file());
         let programs = crate::games::load(&paths.programs_file());
         let history = History::open(&paths.history_file());
         let tokens = TokenStore::new(&paths.config_dir);
@@ -628,6 +631,7 @@ impl Runtime {
             obs_seen: watch::Sender::new(Default::default()),
             obs_since: None,
             discord: Default::default(),
+            carry,
         };
         let mut inner = inner;
         // what the rules for games say before the first look, so reel's OBS starts as they want
@@ -664,6 +668,7 @@ impl Runtime {
         if rt.is_standalone() {
             rt.start_local();
         }
+        rt.carry_resume();
         crate::updates::spawn_updated(rt.clone());
         crate::updates::spawn_checks(rt.clone());
         rt.push_status();
@@ -692,7 +697,7 @@ impl Runtime {
         self.lock().settings.clone()
     }
 
-    fn api(&self) -> Option<Api> {
+    pub(crate) fn api(&self) -> Option<Api> {
         self.lock().api.clone()
     }
 
@@ -951,6 +956,7 @@ impl Runtime {
                 ffmpeg: standalone::ffmpeg_pin(),
             }),
             local_line: g.local_line.clone(),
+            carry_line: crate::carry::line(&g.carry.plan),
             server_url: g.settings.server_url.clone(),
             server_name: g
                 .who
@@ -1295,6 +1301,7 @@ impl Runtime {
         let _ = base;
         self.library_changed();
         self.push_status();
+        self.carry_offer();
         Ok(())
     }
 
@@ -1545,7 +1552,9 @@ impl Runtime {
             match new.mode {
                 Mode::Standalone => self.start_local(),
                 Mode::Connected => {
-                    self.stop_local();
+                    if !self.carry_holds_library() {
+                        self.stop_local();
+                    }
                     self.library_changed();
                     let rt = self.clone();
                     tauri::async_runtime::spawn(async move {
@@ -3295,7 +3304,7 @@ impl Runtime {
         let mode = self.settings().upload.mode;
         let standalone = self.is_standalone();
         for (p, state) in pending {
-            if !p.exists() {
+            if !p.exists() || self.lock().ledger.get(&p).is_some_and(|c| c.keep) {
                 continue;
             }
             match state {
@@ -3397,12 +3406,36 @@ impl Runtime {
                         .filter(|s| *s > 0 && !rec.recording),
                     audio_names: track_names(g.bundled.as_ref(), &g.settings),
                     kind: rec.recording.then(|| "recording".to_string()),
+                    carry: None,
                 },
                 g.settings.upload.bandwidth_kbit,
                 g.settings.upload.chunk_mb,
                 waited,
             )
         };
+        // a clip of the library on this PC brings along what it has there, as it is now
+        let library = self
+            .lock()
+            .ledger
+            .get(path)
+            .filter(|c| c.keep)
+            .and_then(|c| c.local_clip_id.clone());
+        let mut meta = meta;
+        if let (Some(id), Some(local)) = (&library, self.local()) {
+            meta.keep_last = None;
+            match local.outgoing(id).await {
+                Ok(Some(o)) => {
+                    meta = UploadMeta {
+                        audio_names: meta.audio_names,
+                        ..crate::carry::library_meta(&o)
+                    }
+                }
+                Ok(None) => {}
+                Err(e) => {
+                    tracing::warn!(clip = %id, error = %e, "library: what the clip brings along was not read")
+                }
+            }
+        }
         self.update_paused();
         self.push_status();
         let shared = waited.is_some();
@@ -3472,8 +3505,9 @@ impl Runtime {
                         .unwrap_or(out.title.clone());
                 }
                 tracing::info!(path = %path.display(), clip = %out.clip_id, deduped = out.deduped, "upload confirmed");
-                // a Save and share's clip has its link copied next, with that sound
-                if !shared {
+                // a Save and share's clip has its link copied next, with that sound; the
+                // library's clips have the run's one word at its end
+                if !shared && library.is_none() {
                     self.cue(Cue::Uploaded);
                     let recording = self.lock().ledger.get(path).is_some_and(|c| c.recording);
                     if self.is_standalone() {
@@ -3520,7 +3554,9 @@ impl Runtime {
                         }
                     });
                 }
-                self.watch_server(out.clip_id.clone(), title, path.to_path_buf());
+                if library.is_none() {
+                    self.watch_server(out.clip_id.clone(), title, path.to_path_buf());
+                }
             }
             Err(e) => {
                 let reason = e.to_string();
@@ -3539,7 +3575,9 @@ impl Runtime {
                     }
                 }
                 tracing::warn!(path = %path.display(), error = %reason, "upload failed");
-                notify::show(&self.app, "Upload failed", &reason);
+                if library.is_none() {
+                    notify::show(&self.app, "Upload failed", &reason);
+                }
             }
         }
         self.push_status();
@@ -3642,7 +3680,7 @@ impl Runtime {
         ))
     }
 
-    fn local_settings(&self) -> LocalSettings {
+    pub(crate) fn local_settings(&self) -> LocalSettings {
         let g = self.lock();
         LocalSettings {
             data_dir: g.settings.library_dir(&g.paths),
@@ -3862,57 +3900,14 @@ impl Runtime {
         });
     }
 
-    /// Standalone with a server paired: the clip's master goes up as any clip would, and the
-    /// library remembers the server once the upload is confirmed.
-    pub fn upload_local(&self, local_clip_id: &str) -> Result<(), String> {
-        let Some(local) = self.local() else {
-            return Err("standalone: reel on this PC is not running".into());
-        };
-        if self.api().is_none() {
-            return Err("pair the app with a server first (Server page)".into());
+    /// Status's Upload to the server: the clip goes the way the library's clips go to a server,
+    /// the copy here kept.
+    pub async fn upload_local(&self, local_clip_id: &str) -> Result<(), String> {
+        let picks = self.carry_picks(Some(&[local_clip_id.to_string()])).await?;
+        if picks.is_empty() {
+            return Err("that clip has no original yet".into());
         }
-        let rt = self.clone();
-        let id = local_clip_id.to_string();
-        tauri::async_runtime::spawn(async move {
-            match local.master_of(&id).await {
-                Ok(Some((master, title))) => {
-                    {
-                        let mut g = rt.lock();
-                        let raw = g
-                            .ledger
-                            .clips
-                            .iter()
-                            .find(|c| c.local_clip_id.as_deref() == Some(id.as_str()))
-                            .map(|c| c.path.clone());
-                        let relinked = match &raw {
-                            Some(r) => g.ledger.relink(r, &master).unwrap_or(false),
-                            None => false,
-                        };
-                        if !relinked {
-                            let size = std::fs::metadata(&master).map(|m| m.len()).unwrap_or(0);
-                            let _ = g.ledger.found(&master, size);
-                            if let Some(c) = g.ledger.get_mut(&master) {
-                                c.keep = true;
-                                c.local_clip_id = Some(id.clone());
-                                c.title = Some(title.clone());
-                            }
-                            let _ = g.ledger.save();
-                        }
-                    }
-                    tracing::info!(clip = %id, file = %master.display(), "standalone: the master goes up to the server");
-                    rt.enqueue(&master);
-                }
-                Ok(None) => {
-                    rt.lock().last_error = Some("that clip has no master file yet".into());
-                    rt.push_status();
-                }
-                Err(e) => {
-                    rt.lock().last_error = Some(format!("standalone: {e}"));
-                    rt.push_status();
-                }
-            }
-        });
-        Ok(())
+        self.carry_add(picks, false).map(|_| ())
     }
 
     /// The Save hotkey: OBS saves the replay, and it goes up as every clip OBS saves does.

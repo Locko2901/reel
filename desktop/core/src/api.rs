@@ -76,6 +76,9 @@ pub struct WhoAmI {
     /// The largest upload the server takes, for the setup to warn about a clip too long.
     #[serde(default)]
     pub upload_max_bytes: Option<u64>,
+    /// The server keeps what a clip from the library on this PC brings along besides its file.
+    #[serde(default)]
+    pub carries: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq)]
@@ -97,6 +100,9 @@ pub struct NewUpload {
     /// "recording" for a session recording; none for a clip.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub kind: Option<String>,
+    /// What a clip from the library on this PC brings along; an older server leaves it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub carry: Option<reel_core::Carry>,
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize, PartialEq)]
@@ -148,12 +154,23 @@ pub struct ClipStatus {
     pub share_url: Option<String>,
     pub created_at: Option<String>,
     pub recorded_at: Option<String>,
+    /// The edits it brought along, by their keys.
+    pub carried: Vec<CarriedState>,
 }
 
 impl ClipStatus {
     pub fn failed(&self) -> bool {
         self.state == "failed"
     }
+}
+
+#[derive(Debug, Clone, Deserialize, Serialize, PartialEq, Default)]
+#[serde(default)]
+pub struct CarriedState {
+    pub key: String,
+    pub state: String,
+    pub current: bool,
+    pub error: Option<String>,
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize, PartialEq)]

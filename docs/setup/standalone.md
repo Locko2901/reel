@@ -168,11 +168,48 @@ A server of your own adds share links that play in the chat
    URL** (`https://clips.example.com`).
 3. Under **Pairing**, enter the **Pairing code** and press **Pair**. When it worked, **Pairing**
    says "paired".
-4. To send clips you already have, open Settings, **Status**: each of the last clips has
-   **Upload to the server**. An older one you can download here and upload on the server's
-   **Upload** page.
-5. To have new clips go to the server, set **Mode** to **connected**. The window now shows the
-   server's library, and **Save and share** puts a link on your clipboard.
+4. When the library on this PC holds clips, a short wizard opens. Its first page says how many
+   clips there are, how much room they take, and where the library's folder is, with **Open
+   folder**: pairing moves nothing, and OBS's clips folder looks empty because the library takes
+   each clip in as it is saved. Then:
+   - **Which clips**: all of them, or a pick. **Pick in the library** opens the library with its
+     Select bar: pick the clips there and press **Upload to the server**, which brings you back.
+   - **Afterwards, on this PC**: **Keep the copies here**, or **Remove each from this PC**.
+     Nothing is removed before the server has checked the whole file and made the clip's edits;
+     then the clip goes to the library's trash here, which keeps it for its days
+     ([Trash](../settings/storage.md#share-trash-days)), where **Restore** brings it back.
+   - **New clips**: **To the server** sets **Mode** to connected now, so each new clip goes up and
+     the window shows the server's library; **Into the library on this PC** keeps it standalone.
+   - **To the server**: every clip with how far it is, sent one at a time after any new clip. It
+     goes on where it stopped after the app quits or the PC restarts, and a clip that failed says
+     why, with **Retry**.
+5. **Not now** closes the wizard. Settings, **Connection**, **The library on this PC** opens it
+   again, and **Upload to the server** on Settings, **Status** or in the library's Select bar
+   sends a clip or a pick the same way, the copies here kept.
 
-Clips you did not send stay in the library on this PC. Set **Mode** back to **standalone** to see
-them again.
+A clip the server has already is never sent twice: running the wizard again sends only what is
+missing. Clips you did not send stay in the library on this PC; while **Mode** is connected, set
+it back to **standalone** to see them.
+
+### What goes with each clip {#what-goes-with-each-clip}
+
+Its original, checked by its size and SHA-256 when it arrives, and with it the title, the
+description, the recorded time and where that time came from, the game (a game's collection
+follows from it), whether it is a session recording, the poster's frame, whether it holds
+another person's footage, your star, the collections you put it in, and its edits.
+
+The edits go as their recipes: the server makes each one again from the original, in the same
+order, and the one that was current here is current there. A recipe is a few lines where a cut
+file is a second copy of the video to send, and the server makes its own previews and copies
+from each version anyway. A version made by another encoder can differ from the one here by a
+frame at a cut, never in what it keeps.
+
+What stays here: a poster image you uploaded (the server shows the frame chosen before it),
+the library's own previews and copies under a size, which the server makes itself, and the
+trash. A part of a clip saved as a clip of its own goes as a clip of its own, without its tie to
+the clip it came from.
+
+A clip the server had before keeps its title, its poster and its versions; it takes the edits it
+lacks, your star, the collections, and the description when it has none. An older server keeps
+the file, the title, the game and the recorded time, nothing more: the wizard says so, and keeps
+the copies here.

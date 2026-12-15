@@ -199,3 +199,10 @@ dialog.games-dialog .add-body { display: flex; flex-direction: column; gap: var(
   .length-row .sctl { justify-content: flex-start; flex-wrap: wrap; }
   .length-row .len { flex: 1 1 200px; }
 }
+.folder-line { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--s2); }
+.folder-line .mono { overflow-wrap: anywhere; }
+.cards .card:disabled { opacity: 0.5; cursor: default; }
+.cards .card:disabled:hover { border-color: var(--line-2); }
+/* the radio cards' grid is not for the run's table, which reel.css lays out as a table */
+@media (min-width: 1024px) { table#run { display: table; } }
+#run td.sub .faint { overflow-wrap: anywhere; }

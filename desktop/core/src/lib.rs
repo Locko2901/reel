@@ -4,6 +4,7 @@ pub mod api;
 pub mod audio;
 pub mod bundled;
 pub mod cache;
+pub mod carry;
 pub mod cues;
 pub mod discord_games;
 pub mod elevated;

@@ -1,6 +1,7 @@
 <div class="select-bar" id="select-bar" role="region" aria-label="Picked clips" hidden>
   <span class="select-count" id="select-count" aria-live="polite">Pick clips</span>
   <span class="select-acts">
+    {% if who.standalone %}<button class="small" type="button" data-bulk="server" disabled hidden>Upload to the server</button>{% endif %}
     <button class="small" type="button" data-bulk="collect" disabled>Add to a collection</button>
     {% if !who.standalone %}<button class="small" type="button" data-bulk="links" disabled>Copy links</button>{% endif %}
     <button class="small" type="button" data-bulk="download" disabled>Download</button>

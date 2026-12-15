@@ -19,6 +19,7 @@ pub struct UploadMeta {
     pub keep_last: Option<u64>,
     pub audio_names: Option<Vec<String>>,
     pub kind: Option<String>,
+    pub carry: Option<reel_core::Carry>,
 }
 
 #[derive(Clone)]
@@ -308,6 +309,7 @@ pub async fn upload_file(
         keep_last: meta.keep_last,
         audio_names: meta.audio_names.clone(),
         kind: meta.kind.clone(),
+        carry: meta.carry.clone(),
     };
     let mut backoff = Backoff::new(ctl.retry_base, ctl.retry_max);
     let pacer = Pacer::new(ctl.bandwidth_kbit);
@@ -563,6 +565,80 @@ pub async fn watch_clip(
                         progress: c.progress,
                     }
                 });
+            }
+            Err(e) if e.is_transient() => {
+                let d = backoff.next_delay();
+                tokio::select! {
+                    _ = ctl.cancel.cancelled() => return Err(UploadError::Cancelled),
+                    _ = tokio::time::sleep(d) => {}
+                }
+                continue;
+            }
+            Err(e) => return Err(e.into()),
+        }
+        tokio::select! {
+            _ = ctl.cancel.cancelled() => return Err(UploadError::Cancelled),
+            _ = tokio::time::sleep(ctl.poll_every) => {}
+        }
+    }
+}
+
+/// Where a clip that brought edits along stands on the server.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Carried {
+    /// Published, with every edit it brought made.
+    Done,
+    /// Published without some of them: the server had the clip before they were sent.
+    Missing,
+}
+
+/// Waits until the server has published the clip and made each edit named by `keys`; an edit or
+/// the clip that failed there is an error with the server's reason.
+pub async fn carried(
+    api: &Api,
+    clip_id: &str,
+    keys: &[String],
+    ctl: &Control,
+    mut on_step: impl FnMut(usize, usize),
+) -> Result<Carried, UploadError> {
+    let mut backoff = Backoff::new(ctl.retry_base, ctl.retry_max);
+    loop {
+        if ctl.cancel.is_cancelled() {
+            return Err(UploadError::Cancelled);
+        }
+        match api.clip(clip_id).await {
+            Ok(c) if c.failed() => {
+                return Err(UploadError::Failed(
+                    c.error
+                        .unwrap_or_else(|| "the server could not read the clip".into()),
+                ))
+            }
+            Ok(c) => {
+                backoff.reset();
+                let mut made = 0;
+                let mut missing = false;
+                for (i, k) in keys.iter().enumerate() {
+                    match c.carried.iter().find(|s| &s.key == k) {
+                        Some(s) if s.state == "ready" => made += 1,
+                        Some(s) if s.state == "failed" => {
+                            let why = s.error.clone().unwrap_or_else(|| "no reason".into());
+                            return Err(UploadError::Failed(format!(
+                                "the server could not make edit {} of {}: {why}",
+                                i + 1,
+                                keys.len()
+                            )));
+                        }
+                        Some(_) => {}
+                        None => missing = true,
+                    }
+                }
+                on_step(made, keys.len());
+                if c.ready && made == keys.len() {
+                    return Ok(Carried::Done);
+                }
+                if c.ready && missing {
+                    return Ok(Carried::Missing);
+                }
             }
             Err(e) if e.is_transient() => {
                 let d = backoff.next_delay();

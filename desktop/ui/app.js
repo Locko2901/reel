@@ -1027,6 +1027,8 @@ function renderStatus() {
   }
   off($('#pair-row'), status.paired);
   off($('#unpair-row'), !status.paired);
+  off($('#carry-panel'), !status.paired);
+  $('#carry-line').textContent = status.carry_line || '';
   $('#pair-line').textContent = status.paired ? 'paired' : 'not paired';
   $('#paired-as').textContent = status.paired ? `${status.device_name}, as ${status.user} on ${status.server_name || status.server_url}` : '';
   $('#obs-line').textContent = status.obs.line;
@@ -1128,6 +1130,7 @@ function bindButtons() {
     try { status = await invoke('unpair'); renderStatus(); toast('Unpaired. The server keeps the device until you revoke it there.', 'ok'); }
     catch (e) { toast(String(e.message || e), 'err'); }
   };
+  $('#carry-open').onclick = () => invoke('view_show', { view: 'carry', section: null }).catch((e) => toast(String(e.message || e), 'err'));
   $('#setup-again').onclick = () => invoke('view_show', { view: 'setup', section: null }).catch((e) => toast(String(e.message || e), 'err'));
   $('#bundled-setup').onclick = $('#setup-again').onclick;
   $('#own-setup').onclick = $('#setup-again').onclick;

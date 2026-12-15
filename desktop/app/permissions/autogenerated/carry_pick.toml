@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-carry-pick"
+description = "Enables the carry_pick command without any pre-configured scope."
+commands.allow = ["carry_pick"]
+
+[[permission]]
+identifier = "deny-carry-pick"
+description = "Denies the carry_pick command without any pre-configured scope."
+commands.deny = ["carry_pick"]

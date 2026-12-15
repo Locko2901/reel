@@ -64,9 +64,10 @@ PC's pages without **Uploads**, then the library's, reel on this PC: **Library a
 **Library folder**, **Ingest**, **Encoding**, **Copies under a size**, **Imports**, **General**,
 **Appearance**, **Advanced** and **About**.
 
-A server can be paired while the app stays standalone: **Upload to the server** on Settings,
-**Status** then sends a clip to it. [Standalone](setup/standalone.md) has the whole picture, and
-how to add a server later.
+A server can be paired while the app stays standalone: a wizard then sends the library's clips
+to it with their edits, and **Upload to the server** on Settings, **Status** or in the library's
+Select bar sends more later. [Standalone](setup/standalone.md) has the whole picture, and how to
+add a server later.
 
 ## What runs, and when
 

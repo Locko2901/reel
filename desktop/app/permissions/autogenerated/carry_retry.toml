@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-carry-retry"
+description = "Enables the carry_retry command without any pre-configured scope."
+commands.allow = ["carry_retry"]
+
+[[permission]]
+identifier = "deny-carry-retry"
+description = "Denies the carry_retry command without any pre-configured scope."
+commands.deny = ["carry_retry"]

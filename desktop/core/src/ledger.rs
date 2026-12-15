@@ -57,6 +57,8 @@ pub struct ClipRecord {
     pub keep: bool,
     /// A session recording, not a saved replay.
     pub recording: bool,
+    /// A clip of the library on this PC that the server has with everything it brought along.
+    pub carried: bool,
 }
 
 impl Default for ClipRecord {
@@ -79,6 +81,7 @@ impl Default for ClipRecord {
             local_clip_id: None,
             keep: false,
             recording: false,
+            carried: false,
         }
     }
 }
@@ -238,6 +241,18 @@ impl Ledger {
         c.state = ClipState::Found;
         self.save()?;
         Ok(true)
+    }
+
+    /// The record of a library clip's own master, the one that goes to a server.
+    pub fn library_master(&self, local_clip_id: &str) -> Option<&ClipRecord> {
+        self.clips
+            .iter()
+            .find(|c| c.keep && c.local_clip_id.as_deref() == Some(local_clip_id))
+    }
+
+    /// The server has the clip with its edits and everything else it brought along.
+    pub fn mark_carried(&mut self, path: &Path) -> anyhow::Result<bool> {
+        self.change(path, |c| c.carried = true)
     }
 
     pub fn last_local(&self) -> Option<&ClipRecord> {
