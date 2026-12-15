@@ -1004,6 +1004,16 @@ pub async fn move_or_copy(from: &Path, to: &Path) -> anyhow::Result<()> {
     }
 }
 
+/// Gives a file the modified time ingest dates its clip by when the file carries no creation
+/// time; a time that cannot be set leaves the file's own.
+pub async fn set_file_time(path: &Path, at: std::time::SystemTime) {
+    if let Ok(f) = tokio::fs::OpenOptions::new().write(true).open(path).await {
+        if let Err(e) = f.into_std().await.set_modified(at) {
+            tracing::warn!(file = %path.display(), error = %e, "could not set the file's time");
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

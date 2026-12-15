@@ -3,7 +3,7 @@ use crate::error::{AppError, AppResult};
 use crate::AppState;
 use axum::extract::State;
 use axum::{Extension, Json};
-use reel_pipeline::enqueue::{create_clip_for_file, NewClip};
+use reel_pipeline::enqueue::{create_clip_for_file, set_file_time, NewClip};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::path::PathBuf;
@@ -91,6 +91,9 @@ pub async fn scan(
                 tracing::warn!(file = %path.display(), error = %e, "folder scan copy");
                 skipped += 1;
                 continue;
+            }
+            if let Ok(at) = tokio::fs::metadata(&path).await.and_then(|m| m.modified()) {
+                set_file_time(&copy, at).await;
             }
             copy
         };
