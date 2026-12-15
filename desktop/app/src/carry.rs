@@ -8,7 +8,8 @@ use reel_desktop_core::api::{Api, Created, NewUpload};
 use reel_desktop_core::carry::{Pick, Plan, Step};
 use reel_desktop_core::ledger::ClipState;
 use reel_desktop_core::settings::Mode;
-use reel_desktop_core::uploader::{self, Carried, Control, UploadMeta};
+use reel_desktop_core::uploader::{self, Carried, Control, Making, UploadMeta};
+use reel_desktop_core::why::Why;
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -31,6 +32,10 @@ pub struct State {
     pub failed: usize,
     /// The edits made of the clip the server has now: made, of.
     pub making: Option<(String, usize, usize)>,
+    /// The clip the run is on.
+    pub on: Option<String>,
+    /// What the run waits for, in its row's words: the server away or busy.
+    pub waiting: Option<String>,
 }
 
 impl State {
@@ -47,6 +52,8 @@ impl State {
             sent: 0,
             failed: 0,
             making: None,
+            on: None,
+            waiting: None,
         }
     }
 }
@@ -157,6 +164,7 @@ impl Runtime {
             let Some(p) = next else {
                 return;
             };
+            self.lock().carry.on = Some(p.id.clone());
             let step = self.carry_one(&p, &local, &api, carries).await;
             let failed = matches!(step, Step::Failed { .. });
             if let Step::Failed { reason } = &step {
@@ -166,6 +174,8 @@ impl Runtime {
                 let mut g = self.lock();
                 g.carry.plan.set(&p.id, step);
                 g.carry.making = None;
+                g.carry.on = None;
+                g.carry.waiting = None;
                 if failed {
                     g.carry.failed += 1;
                 } else {
@@ -197,11 +207,12 @@ impl Runtime {
         };
         let Some(local) = local else {
             let line = self.lock().local_line.clone();
-            self.carry_fail_open(&format!("reel on this PC is not running: {line}"));
+            tracing::warn!(line, "library: reel on this PC is not running");
+            self.carry_fail_open(Why::LocalDown);
             return None;
         };
         let Some(api) = self.api() else {
-            self.carry_fail_open("pair the app with a server first (Settings, Connection)");
+            self.carry_fail_open(Why::NotPaired);
             return None;
         };
         let mut backoff = uploader::Backoff::new(Duration::from_secs(2), Duration::from_secs(60));
@@ -209,18 +220,37 @@ impl Runtime {
             match api.whoami().await {
                 Ok(w) => break w,
                 Err(e) if e.is_transient() => {
+                    tracing::warn!(error = %e, "library: the server does not answer; the run waits");
+                    self.carry_wait(Some(Why::api(&e)));
                     tokio::time::sleep(backoff.next_delay()).await;
                 }
                 Err(e) => {
-                    self.carry_fail_open(&e.to_string());
+                    tracing::warn!(error = %e, "library: the server refused the app");
+                    self.carry_wait(None);
+                    self.carry_fail_open(Why::api(&e));
                     return None;
                 }
             }
         };
+        self.carry_wait(None);
         Some((local, api, who.carries))
     }
 
-    fn carry_fail_open(&self, reason: &str) {
+    /// What the run waits for, on the row of the clip it is on.
+    fn carry_wait(&self, why: Option<Why>) {
+        let words = why.map(|w| w.to_string());
+        let changed = {
+            let mut g = self.lock();
+            let changed = g.carry.waiting != words;
+            g.carry.waiting = words;
+            changed
+        };
+        if changed {
+            self.push_status();
+        }
+    }
+
+    fn carry_fail_open(&self, why: Why) {
         {
             let mut g = self.lock();
             let open: Vec<String> = g
@@ -232,15 +262,10 @@ impl Runtime {
                 .map(|c| c.id.clone())
                 .collect();
             for id in open {
-                g.carry.plan.set(
-                    &id,
-                    Step::Failed {
-                        reason: reason.to_string(),
-                    },
-                );
+                g.carry.plan.set(&id, why.clone().into());
             }
         }
-        tracing::warn!(reason, "library: the run to the server stops");
+        tracing::warn!(reason = %why, "library: the run to the server stops");
         self.carry_save();
     }
 
@@ -251,21 +276,18 @@ impl Runtime {
         api: &Api,
         carries: bool,
     ) -> Step {
-        let fail = |reason: String| Step::Failed { reason };
-        let out =
-            match local.outgoing(&p.id).await {
-                Ok(Some(o)) => o,
-                Ok(None) => return fail(
-                    "it is no longer in the library on this PC, or its original is not made yet"
-                        .into(),
-                ),
-                Err(e) => return fail(e.to_string()),
-            };
-        if p.step == Step::Waiting && !out.master.is_file() {
-            return fail(format!(
-                "its original is not in the library's folder: {}",
-                out.master.display()
-            ));
+        let out = match local.outgoing(&p.id).await {
+            Ok(Some(o)) => o,
+            Ok(None) => return Why::NotInLibrary.into(),
+            Err(e) => {
+                tracing::warn!(clip = %p.id, error = %e, "library: the clip was not read");
+                return Why::LibraryUnread.into();
+            }
+        };
+        if p.step == Step::Waiting {
+            if let Err(why) = original(&out) {
+                return why.into();
+            }
         }
         let path = self.carry_record(&p.id, &out);
         if p.step == Step::Waiting {
@@ -275,7 +297,7 @@ impl Runtime {
                     g.carry.plan.set(&p.id, Step::Server);
                     g.carry.plan.set_server_id(&p.id, &server_id);
                 }
-                Err(why) => return fail(why),
+                Err(reason) => return Step::Failed { reason },
             }
             self.carry_save();
             self.push_status();
@@ -287,7 +309,7 @@ impl Runtime {
             .get(&p.id)
             .and_then(|c| c.server_id.clone())
         else {
-            return fail("the server did not say which clip it made".into());
+            return Why::NoClip.into();
         };
         let rec = self.lock().ledger.get(&path).cloned().unwrap_or_default();
         let rt = self.clone();
@@ -304,12 +326,16 @@ impl Runtime {
                 carries,
                 remove: p.remove,
             },
-            move |made, of| {
+            move |m| {
                 let changed = {
                     let mut g = rt.lock();
-                    let now = Some((shown.clone(), made, of));
-                    let changed = g.carry.making != now;
-                    g.carry.making = now;
+                    let (making, waiting) = match m {
+                        Making::Made { made, of } => (Some((shown.clone(), made, of)), None),
+                        Making::Waiting(why) => (g.carry.making.clone(), Some(why.to_string())),
+                    };
+                    let changed = g.carry.making != making || g.carry.waiting != waiting;
+                    g.carry.making = making;
+                    g.carry.waiting = waiting;
                     changed
                 };
                 if changed {
@@ -369,7 +395,8 @@ impl Runtime {
         path
     }
 
-    /// Through the upload queue, as any clip goes; the server's id once it has the whole file.
+    /// Through the upload queue, as any clip goes; the server's id once it has the whole file,
+    /// else the words the queue gave its failure.
     async fn carry_send(&self, path: &Path) -> Result<String, String> {
         let state = self.lock().ledger.get(path).map(|c| c.state.clone());
         if !matches!(state, Some(ClipState::Confirmed)) {
@@ -382,7 +409,7 @@ impl Runtime {
                     Some(ClipState::Queued | ClipState::Uploading) => {}
                     Some(ClipState::Confirmed) => break,
                     Some(ClipState::Failed { reason }) => return Err(reason),
-                    _ => return Err("the upload stopped".into()),
+                    _ => return Err(Why::UploadStopped.to_string()),
                 }
             }
         }
@@ -390,7 +417,7 @@ impl Runtime {
             .ledger
             .get(path)
             .and_then(|c| c.clip_id.clone())
-            .ok_or_else(|| "the server did not say which clip it made".into())
+            .ok_or_else(|| Why::NoClip.to_string())
     }
 
     /// The run's last word, and reel on this PC stopped beside a server once nothing holds it.
@@ -493,6 +520,12 @@ impl Runtime {
             })
             .collect();
         let uploading = g.uploading.clone();
+        let on = g.carry.on.clone().or_else(|| {
+            g.carry
+                .running
+                .then(|| g.carry.plan.next().map(|c| c.id.clone()))
+                .flatten()
+        });
         let run: Vec<Value> = g
             .carry
             .plan
@@ -520,10 +553,15 @@ impl Runtime {
                     Step::Removed => ("removed", None),
                     Step::Failed { reason } => ("failed", Some(reason.as_str())),
                 };
+                let waiting = g
+                    .carry
+                    .waiting
+                    .as_ref()
+                    .filter(|_| on.as_deref() == Some(c.id.as_str()));
                 json!({
                     "id": c.id, "title": c.title, "bytes": c.bytes, "remove": c.remove,
                     "step": step, "reason": reason, "sending": sending, "queued": queued,
-                    "making": making,
+                    "making": making, "waiting": waiting,
                 })
             })
             .collect();
@@ -650,17 +688,20 @@ pub struct Settle<'a> {
     pub remove: bool,
 }
 
+/// The clip's original can be read here, as its upload will read it.
+pub fn original(out: &Outgoing) -> Result<(), Why> {
+    std::fs::File::open(&out.master).map(drop).map_err(|e| {
+        tracing::warn!(path = %out.master.display(), error = %e, "library: the clip's original was not read");
+        Why::original(&e, &out.master)
+    })
+}
+
 /// The server's word that it has made the clip's edits, then the copy here to the library's
 /// trash when that was asked and the server keeps what the clip brings along.
-pub async fn settle(
-    local: &Local,
-    api: &Api,
-    s: Settle<'_>,
-    on_step: impl FnMut(usize, usize),
-) -> Step {
+pub async fn settle(local: &Local, api: &Api, s: Settle<'_>, on_step: impl FnMut(Making)) -> Step {
     if s.carries {
-        if let Err(reason) = confirm(api, &s, on_step).await {
-            return Step::Failed { reason };
+        if let Err(why) = confirm(api, &s, on_step).await {
+            return why.into();
         }
     }
     if !(s.remove && s.carries) {
@@ -671,49 +712,78 @@ pub async fn settle(
             tracing::info!(clip = %s.id, server = %s.server_id, "library: on the server, and the copy here went to the trash");
             Step::Removed
         }
-        Err(e) => Step::Failed {
-            reason: format!("the server has it, but the copy here did not go to the trash: {e}"),
-        },
+        Err(e) => {
+            tracing::warn!(clip = %s.id, error = %e, "library: the copy here did not go to the trash");
+            Why::TrashFailed.into()
+        }
     }
 }
 
-/// Waits until the server has made every edit; a clip it had before they were sent is sent
-/// again once, which only adds what it lacks.
-async fn confirm(
-    api: &Api,
-    s: &Settle<'_>,
-    mut on_step: impl FnMut(usize, usize),
-) -> Result<(), String> {
+/// Waits until the server has made every edit. A clip it had before they were sent, or an edit
+/// it failed, is sent again once: the server adds what it lacks and makes a failed edit again.
+async fn confirm(api: &Api, s: &Settle<'_>, mut on_step: impl FnMut(Making)) -> Result<(), Why> {
     let keys: Vec<String> = s.out.carry.cuts.iter().map(|c| c.key.clone()).collect();
     let (ctl, _paused) = Control::never_paused();
-    for again in [false, true] {
-        match uploader::carried(api, s.server_id, &keys, &ctl, &mut on_step).await {
+    let mut asked = false;
+    loop {
+        let failed = match uploader::carried(api, s.server_id, &keys, &ctl, &mut on_step).await {
             Ok(Carried::Done) => return Ok(()),
-            Ok(Carried::Missing) if !again => {
-                let Some(sha256) = s.sha256 else {
-                    return Err("the server has the clip, but not its edits".into());
-                };
-                let resend = NewUpload {
-                    file_name: s.file_name.to_string(),
-                    size: s.out.size,
-                    sha256: sha256.to_string(),
-                    title: Some(s.out.title.clone()),
-                    carry: Some(s.out.carry.clone()),
-                    ..Default::default()
-                };
-                match api.create_upload(&resend).await {
-                    Ok(Created::Exists { .. }) => {
-                        tracing::info!(clip = %s.server_id, "library: the server had the clip; its edits were sent again");
-                    }
-                    Ok(_) => return Err("the server has the clip, but not its edits".into()),
-                    Err(e) => return Err(e.to_string()),
-                }
+            Ok(Carried::Missing) => None,
+            Ok(Carried::EditsFailed { failed, of, error }) => {
+                tracing::warn!(clip = %s.server_id, failed, of, error, "library: the server could not make an edit");
+                Some((failed, of))
             }
-            Ok(Carried::Missing) => break,
-            Err(e) => return Err(e.to_string()),
+            Ok(Carried::ClipFailed(error)) => {
+                tracing::warn!(clip = %s.server_id, error, "library: the server could not read the clip");
+                return Err(Why::ServerUnread);
+            }
+            Err(e) => {
+                tracing::warn!(clip = %s.server_id, error = %e, "library: the server's word on the clip was not read");
+                return Err(Why::upload(&e, &s.out.master));
+            }
+        };
+        if asked {
+            return Err(match failed {
+                Some((failed, of)) => Why::EditsFailed { failed, of },
+                None => Why::EditsNotTaken,
+            });
+        }
+        asked = true;
+        ask_again(api, s, &mut on_step).await?;
+    }
+}
+
+/// What the clip brings along, sent again for the clip the server has.
+async fn ask_again(api: &Api, s: &Settle<'_>, on_step: &mut impl FnMut(Making)) -> Result<(), Why> {
+    let Some(sha256) = s.sha256 else {
+        return Err(Why::EditsNotTaken);
+    };
+    let again = NewUpload {
+        file_name: s.file_name.to_string(),
+        size: s.out.size,
+        sha256: sha256.to_string(),
+        title: Some(s.out.title.clone()),
+        carry: Some(s.out.carry.clone()),
+        ..Default::default()
+    };
+    let mut backoff = uploader::Backoff::new(Duration::from_secs(2), Duration::from_secs(60));
+    loop {
+        match api.create_upload(&again).await {
+            Ok(Created::Exists { .. }) => {
+                tracing::info!(clip = %s.server_id, "library: the server had the clip; what it brings along was sent again");
+                return Ok(());
+            }
+            Ok(_) => return Err(Why::EditsNotTaken),
+            Err(e) if e.is_transient() => {
+                on_step(Making::Waiting(Why::api(&e)));
+                tokio::time::sleep(backoff.next_delay()).await;
+            }
+            Err(e) => {
+                tracing::warn!(clip = %s.server_id, error = %e, "library: what the clip brings along was not sent again");
+                return Err(Why::api(&e));
+            }
         }
     }
-    Err("the server has the clip, but did not take its edits".into())
 }
 
 /// The Server page's line on the run: how many the server has of how many, and the failed.
@@ -948,14 +1018,13 @@ mod tests {
     /// One clip as the run takes it, its upload straight through the uploader the queue runs.
     async fn send(local: &Local, api: &Api, id: &str, ctl: &Control, remove: bool) -> Step {
         let out = local.outgoing(id).await.unwrap().unwrap();
+        if let Err(why) = original(&out) {
+            return why.into();
+        }
         let (tx, _rx) = mpsc::unbounded_channel();
         let up = match upload_file(api, &out.master, library_meta(&out), ctl, tx).await {
             Ok(u) => u,
-            Err(e) => {
-                return Step::Failed {
-                    reason: e.to_string(),
-                }
-            }
+            Err(e) => return Why::upload(&e, &out.master).into(),
         };
         let s = Settle {
             id,
@@ -966,7 +1035,7 @@ mod tests {
             carries: true,
             remove,
         };
-        settle(local, api, s, |_, _| {}).await
+        settle(local, api, s, |_| {}).await
     }
 
     fn fast() -> Control {
@@ -1244,7 +1313,31 @@ mod tests {
         }
         assert_eq!(steps[0], Step::Removed);
         assert_eq!(steps[1], Step::Removed);
-        assert!(matches!(steps[2], Step::Failed { .. }), "{:?}", steps[2]);
+        // the row of the clip whose original went away says so, and what to do, not the os error
+        let Step::Failed { reason } = &steps[2] else {
+            panic!("{:?}", steps[2]);
+        };
+        assert_eq!(
+            reason,
+            &format!(
+                "its original is not in the library's folder: {}; put it back there, then Retry",
+                lost.display()
+            )
+        );
+        // and when it goes while it is being sent, the upload's row says it as plainly
+        let (tx, _rx) = mpsc::unbounded_channel();
+        let gone = upload_file(&api, &lost, UploadMeta::default(), &fast(), tx)
+            .await
+            .unwrap_err();
+        assert!(gone.to_string().contains("os error"), "{gone}");
+        let words = Why::upload(&gone, &lost).to_string();
+        assert_eq!(
+            words,
+            format!(
+                "its file is not at {} any more: put it back, then Retry",
+                lost.display()
+            )
+        );
         let store = &local.ctx.store;
         for (id, gone) in ids.iter().zip([true, true, false]) {
             let c = store.clip(id).await.unwrap().unwrap();
@@ -1253,6 +1346,75 @@ mod tests {
         let trashed = store.trashed_clip(&ids[0]).await.unwrap().unwrap();
         assert_eq!(trashed.deleted_by.as_deref(), Some(REMOVED_BY));
         assert!(local.trash_holds(), "in the library's trash, by its rule");
+        local.close().await;
+        srv.close().await;
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn an_edit_the_server_failed_is_asked_for_again_and_made() {
+        let dir = tempfile::tempdir().unwrap();
+        let Some((local, ids)) = library(dir.path(), 1).await else {
+            return;
+        };
+        cut(
+            &local,
+            &ids[0],
+            reel_core::CutRecipe {
+                start: Some(1.0),
+                ..Default::default()
+            },
+        )
+        .await;
+        let (srv, api) = server(dir.path()).await;
+        assert_eq!(
+            send(&local, &api, &ids[0], &fast(), false).await,
+            Step::Done
+        );
+        // the edit fails there afterwards, as the server's encoder might
+        let clip = on_server(&srv, "Round 1").await;
+        let edits = || async {
+            srv.ctx
+                .store
+                .renditions_of(&clip.id)
+                .await
+                .unwrap()
+                .into_iter()
+                .filter(|r| r.kind == "cut")
+                .collect::<Vec<_>>()
+        };
+        let failed = edits().await.remove(0);
+        srv.ctx
+            .store
+            .rendition_state(&failed.id, "failed", Some("Conversion failed!"))
+            .await
+            .unwrap();
+        // Retry: the clip is settled again, its failed edit asked for again once, and made
+        let out = local.outgoing(&ids[0]).await.unwrap().unwrap();
+        let sha = reel_desktop_core::hash::sha256_file(&out.master, |_| {})
+            .await
+            .unwrap();
+        let mut made = Vec::new();
+        let step = settle(
+            &local,
+            &api,
+            Settle {
+                id: &ids[0],
+                server_id: &clip.id,
+                out: &out,
+                file_name: "master.mp4",
+                sha256: Some(&sha),
+                carries: true,
+                remove: false,
+            },
+            |m| made.push(m),
+        )
+        .await;
+        assert_eq!(step, Step::Done, "{made:?}");
+        idle(&srv).await;
+        let now = edits().await;
+        assert_eq!(now.len(), 1, "made again in its place, not doubled");
+        assert_eq!(now[0].state, "ready");
+        assert_ne!(now[0].id, failed.id);
         local.close().await;
         srv.close().await;
     }

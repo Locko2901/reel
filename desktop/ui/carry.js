@@ -107,12 +107,8 @@ function rowState(c) {
   const cell = document.createElement('td');
   cell.className = 'sub';
   const word = (cls, text) => { const s = document.createElement('span'); s.className = cls; s.textContent = text; return s; };
-  if (c.step === 'failed') {
-    const why = document.createElement('span');
-    why.className = 'faint small';
-    why.textContent = ` ${c.reason || ''}`;
-    cell.append(word('st-err', 'failed'), why);
-  } else if (c.step === 'removed') cell.append(word('st-ok', 'on the server; the copy here is in the trash'));
+  if (c.step === 'failed') cell.append(word('st-err', 'failed'), word('faint small', ` ${c.reason || ''}`));
+  else if (c.step === 'removed') cell.append(word('st-ok', 'on the server; the copy here is in the trash'));
   else if (c.step === 'done') cell.append(word('st-ok', 'on the server'));
   else if (c.step === 'server') cell.append(word('st-active', c.making && c.making.of ? `on the server, its edits made: ${c.making.made} of ${c.making.of}` : 'on the server, being published'));
   else if (c.sending) {
@@ -123,7 +119,8 @@ function rowState(c) {
     i.style.width = `${pct}%`;
     bar.append(i);
     cell.append(bar, word(view.paused ? 'st-warn' : 'st-active', view.paused ? `paused at ${pct}%` : `${pct}%`));
-  } else cell.append(word('st-neutral', c.queued ? 'in the queue' : 'waiting'));
+  } else cell.append(word(c.waiting ? 'st-warn' : 'st-neutral', c.queued ? 'in the queue' : 'waiting'));
+  if (c.waiting) cell.append(word('faint small', ` ${c.waiting}`));
   return cell;
 }
 

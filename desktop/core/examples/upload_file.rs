@@ -47,7 +47,9 @@ async fn main() {
                     let since = hashed_at.unwrap_or(started).elapsed().as_secs_f64();
                     println!("sent {sent} of {total} bytes, {:.1} s", since);
                 }
-                Progress::Retrying { reason, in_secs } => {
+                Progress::Retrying {
+                    reason, in_secs, ..
+                } => {
                     println!("retrying in {in_secs} s: {reason}")
                 }
                 Progress::Failed { reason } => println!("failed: {reason}"),

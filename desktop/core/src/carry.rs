@@ -20,6 +20,15 @@ pub enum Step {
     },
 }
 
+impl From<crate::why::Why> for Step {
+    /// A clip that failed, with the words its row shows.
+    fn from(why: crate::why::Why) -> Step {
+        Step::Failed {
+            reason: why.to_string(),
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct Planned {
     /// Its id in the library on this PC.

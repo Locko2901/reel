@@ -19,12 +19,22 @@ pub enum ApiError {
     ChecksumMismatch,
     #[error("not found on the server")]
     NotFound,
-    #[error("{1}")]
+    /// A status the server answered with, and its own words for it; none when the answer had
+    /// none (a proxy's page, a bare status), which the log has instead.
+    #[error("{}", server_said(*.0, .1))]
     Server(u16, String),
     #[error("cannot reach the server: {0}")]
     Network(String),
     #[error("{0}")]
     Invalid(String),
+}
+
+fn server_said(code: u16, said: &str) -> String {
+    if said.is_empty() {
+        format!("the server answered {code}")
+    } else {
+        said.to_string()
+    }
 }
 
 impl ApiError {
@@ -274,15 +284,11 @@ impl Api {
             error: String::new(),
             offset: None,
         });
-        let message = if parsed.error.is_empty() {
-            if text.trim().is_empty() {
-                format!("the server answered {status}")
-            } else {
-                text.chars().take(200).collect()
-            }
-        } else {
-            parsed.error
-        };
+        let message = parsed.error;
+        if message.is_empty() {
+            let answer: String = text.chars().take(200).collect();
+            tracing::warn!(what, status = %status, answer, "device api: an answer without the server's words");
+        }
         Err(match status {
             StatusCode::UNAUTHORIZED => ApiError::Unauthorized,
             StatusCode::TOO_MANY_REQUESTS => ApiError::RateLimited(retry_after(&message)),

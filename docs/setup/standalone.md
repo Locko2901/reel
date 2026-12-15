@@ -181,8 +181,9 @@ A server of your own adds share links that play in the chat
    - **New clips**: **To the server** sets **Mode** to connected now, so each new clip goes up and
      the window shows the server's library; **Into the library on this PC** keeps it standalone.
    - **To the server**: every clip with how far it is, sent one at a time after any new clip. It
-     goes on where it stopped after the app quits or the PC restarts, and a clip that failed says
-     why, with **Retry**.
+     goes on where it stopped after the app quits or the PC restarts. A clip that failed says
+     what happened and what to do, with **Retry**; while the server does not answer, the clip's
+     row says so, and the run goes on by itself once it does.
 5. **Not now** closes the wizard. Settings, **Connection**, **The library on this PC** opens it
    again, and **Upload to the server** on Settings, **Status** or in the library's Select bar
    sends a clip or a pick the same way, the copies here kept.
