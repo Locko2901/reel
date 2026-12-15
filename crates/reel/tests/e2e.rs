@@ -1783,6 +1783,21 @@ async fn an_upload_from_the_browser_goes_in_pieces_and_resumes() {
     assert_eq!(s, 400);
 }
 
+/// A short clip at `out` whose container says it was made at `made`.
+async fn synth_made_at(env: &Env, out: &std::path::Path, label: &str, made: &str) {
+    let mut args = Synth::small(2.0, label).args(out);
+    let at = args.len() - 1;
+    args.splice(
+        at..at,
+        ["-metadata".to_string(), format!("creation_time={made}")],
+    );
+    env.ctx
+        .ff
+        .run(&args, 2.0, None)
+        .await
+        .expect("synthetic clip");
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn a_phone_installs_reel_and_shares_a_video_to_it() {
     let Some(env) = start(AuthMode::Single, vec![]).await else {
@@ -10463,6 +10478,69 @@ async fn a_device_sees_only_its_own_clips() {
     )
     .await;
     assert_eq!(v["share_url"], url);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_master_from_a_device_without_a_title_takes_its_game_and_moment() {
+    let Some(env) = start(AuthMode::Single, vec![]).await else {
+        return;
+    };
+    let (token, _) = pair(&env, "pc").await;
+    let pc = env._dir.path().join("pc");
+    std::fs::create_dir_all(&pc).unwrap();
+    let file = env
+        .synth_at(&pc, "master.mp4", Synth::small(2.0, "device"))
+        .await;
+    let recorded = "2026-09-01T12:00:00Z";
+    let (s, v) = upload_whole(
+        &env,
+        &token,
+        &file,
+        300_000,
+        serde_json::json!({ "recorded_at": recorded, "game": "Ember Pass" }),
+    )
+    .await;
+    assert_eq!(s, 200, "{v}");
+    let clip = env
+        .store()
+        .clip(v["clip_id"].as_str().unwrap())
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        clip.title,
+        reel_core::names::title_at(Some("Ember Pass"), recorded).unwrap(),
+        "titled as the clip is created, before its ingest"
+    );
+    assert!(clip.title.starts_with("Ember Pass, "), "{}", clip.title);
+    env.wait_ready(Duration::from_secs(90)).await;
+    let cut = pc.join(format!("cut-{}.mp4", reel_core::ids::new_id()));
+    let made = "2026-09-02T18:30:00Z";
+    synth_made_at(&env, &cut, "device cut", made).await;
+    let (s, v) = upload_whole(
+        &env,
+        &token,
+        &cut,
+        300_000,
+        serde_json::json!({ "game": "Ember Pass" }),
+    )
+    .await;
+    assert_eq!(s, 200, "{v}");
+    let id = v["clip_id"].as_str().unwrap().to_string();
+    let clip = env
+        .wait_clip(
+            |c| c.id == id && c.state == "ready",
+            Duration::from_secs(90),
+        )
+        .await;
+    assert_eq!(
+        (clip.title, clip.recorded_source.as_deref()),
+        (
+            reel_core::names::title_at(Some("Ember Pass"), made).unwrap(),
+            Some("container")
+        ),
+        "no moment sent: titled by the container's, once its ingest read it"
+    );
 }
 
 #[tokio::test(flavor = "multi_thread")]
