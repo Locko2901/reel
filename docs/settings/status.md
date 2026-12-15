@@ -24,6 +24,9 @@ not:
 - **Tray**, on Linux, only when the desktop shows no tray icons: reel runs all the same, and a
   second start opens its window.
 
+With the OBS that came with reel in use, **Run the setup again** beside the group's name opens its
+setup, as under [Capture](capture.md#the-obs-that-came-with-reel).
+
 ## Standalone {#standalone}
 
 Shows in standalone: reel on this PC, the library the app runs inside itself. The group's line

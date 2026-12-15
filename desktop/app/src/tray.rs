@@ -146,6 +146,10 @@ pub fn items(st: &Status) -> Vec<Item> {
         standalone || !st.server_url.is_empty(),
     ));
     out.push(act("settings", "Open settings", true));
+    // while the OBS that came with reel is in use, as under Settings, Capture
+    if st.obs_box.is_some() {
+        out.push(act("setup-again", "Run the setup again", true));
+    }
     // On Linux OBS's own tray icon opens its window.
     match st.obs_box.as_ref().filter(|b| b.can_show && !st.obs_linux) {
         Some(b) if b.shown => out.push(act("obs-hide", "Hide OBS", true)),
@@ -488,6 +492,19 @@ mod tests {
             .collect()
     }
 
+    /// The OBS that came with reel, in use, in `state`.
+    fn obs_box(state: &str, line: &str) -> crate::obsbox::BoxLine {
+        crate::obsbox::BoxLine {
+            state: state.into(),
+            line: line.into(),
+            shown: false,
+            version: "33.0.1".into(),
+            elevated: false,
+            without_rights: false,
+            can_show: true,
+        }
+    }
+
     #[test]
     fn the_game_that_runs_has_a_line_and_a_new_one_in_full_screen_is_offered_to_sort() {
         let mut st = status("standalone", false, "");
@@ -565,15 +582,7 @@ mod tests {
     #[test]
     fn an_obs_the_app_stopped_starting_is_started_again_from_under_the_state_line() {
         let mut st = status("connected", true, "https://clips.example.org");
-        let line = |state: &str| crate::obsbox::BoxLine {
-            state: state.into(),
-            line: "OBS stopped (exit code 3); it stopped 5 times in a row".into(),
-            shown: false,
-            version: "33.0.1".into(),
-            elevated: false,
-            without_rights: false,
-            can_show: true,
-        };
+        let line = |state: &str| obs_box(state, "OBS stopped (exit code 3); it stopped 5 times in a row");
         st.obs_box = Some(line("running"));
         assert!(!ids(&st).contains(&"obs-again".to_string()));
         st.obs_box = Some(line("gave_up"));
@@ -585,15 +594,7 @@ mod tests {
     #[test]
     fn an_obs_closed_until_a_game_starts_says_so_and_still_opens_and_records() {
         let mut st = status("standalone", false, "");
-        let closed = crate::obsbox::BoxLine {
-            state: "closed".into(),
-            line: crate::obsbox::CLOSED.into(),
-            shown: false,
-            version: "33.0.1".into(),
-            elevated: false,
-            without_rights: false,
-            can_show: true,
-        };
+        let closed = obs_box("closed", crate::obsbox::CLOSED);
         say(
             &mut st,
             crate::status::Facts {
@@ -765,6 +766,31 @@ mod tests {
             assert!(items(&st).iter().any(
                 |i| matches!(i, Item::Line(id, l) if id == "session" && l == "Starting the session recording")
             ));
+        }
+    }
+
+    #[test]
+    fn run_the_setup_again_is_in_the_tray_while_the_obs_that_came_with_reel_is_in_use() {
+        for mode in ["connected", "standalone"] {
+            let mut st = status(mode, true, "https://clips.example.org");
+            assert!(
+                !ids(&st).contains(&"setup-again".to_string()),
+                "{mode}: your own OBS, or none that came with reel"
+            );
+            for state in ["running", "closed", "gave_up"] {
+                st.obs_box = Some(obs_box(state, "OBS 33.0.1 runs hidden"));
+                let got = entries(&st);
+                let at = got
+                    .iter()
+                    .position(|(id, _, _)| id == "setup-again")
+                    .unwrap_or_else(|| panic!("{mode}, {state}: {got:?}"));
+                assert_eq!(
+                    (got[at].1.as_str(), got[at].2),
+                    ("Run the setup again", true),
+                    "{mode}, {state}: the words of Settings, Capture's button"
+                );
+                assert_eq!(got[at - 1].0, "settings", "{mode}: after Open settings");
+            }
         }
     }
 
