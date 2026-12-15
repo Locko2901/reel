@@ -1,5 +1,5 @@
 // The app's own Settings section: every row saves as it changes.
-import { $, $$, APP_SECTIONS, STANDALONE_ONLY, applyShape, goServer, invoke, listen, mount, renderParts, runSave, saveButtons, serverHref, toast } from './shell.js';
+import { $, $$, APP_SECTIONS, STANDALONE_ONLY, applyShape, goServer, invoke, listen, mount, renderParts, runSave, saveButtons, serverHref, showView, toast } from './shell.js';
 import { NAV, unsortedCount } from './nav.js';
 import { isOn, setOn } from './assets/js/switch.js';
 import { bindTips, enhance, tipHit, tipHitsOff } from './assets/js/tip.js';
@@ -1130,10 +1130,8 @@ function bindButtons() {
     try { status = await invoke('unpair'); renderStatus(); toast('Unpaired. The server keeps the device until you revoke it there.', 'ok'); }
     catch (e) { toast(String(e.message || e), 'err'); }
   };
-  $('#carry-open').onclick = () => invoke('view_show', { view: 'carry', section: null }).catch((e) => toast(String(e.message || e), 'err'));
-  $('#setup-again').onclick = () => invoke('view_show', { view: 'setup', section: null }).catch((e) => toast(String(e.message || e), 'err'));
-  $('#bundled-setup').onclick = $('#setup-again').onclick;
-  $('#own-setup').onclick = $('#setup-again').onclick;
+  $('#carry-open').onclick = () => showView('carry');
+  for (const b of $$('#setup-again, #status-setup-again, #bundled-setup, #own-setup')) b.onclick = () => showView('setup');
   $('#mic-app-on').addEventListener('change', () => {
     const on = isOn($('#mic-app-on'));
     saveSetup((s) => { s.mic = on ? ($('#mic-app').value || 'default') : null; }, $('#mic-app-err'));

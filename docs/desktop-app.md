@@ -79,10 +79,10 @@ add a server later.
   **clips paused**, **OBS not connected**, **uploading, 64%**), as does the icon's tooltip. Then
   **Last clips** (each with **Open** and **Copy link**), **Save clip**, **Save and share**,
   **Record a session**, **Pause clips**, **Share the last clip**, **Pause uploads**, **Open library**, **Open
-  settings**, on Windows with the OBS that came with reel **Open OBS** or **Hide OBS**, and
-  **Quit**. When an update is ready, **Install reel** with the new version is there too. In
+  settings**, with the OBS that came with reel **Run the setup again** and, on Windows, **Open OBS**
+  or **Hide OBS**, and **Quit**. When an update is ready, **Install reel** with the new version is there too. In
   standalone the menu keeps what makes sense on one PC: that line, **Last clips** (each with
-  **Open**), **Save clip**, **Record a session**, **Pause clips**, **Open library**, **Open settings**, OBS's entry
+  **Open**), **Save clip**, **Record a session**, **Pause clips**, **Open library**, **Open settings**, OBS's entries
   and **Quit**, with **Pause uploads** once a server is paired. For a tray whose icons are all one
   colour, Settings, App, **Tray icon** shows reel's mark alone in white or in black. On Linux,
   reel's own OBS has a tray icon of its own, which opens its window.

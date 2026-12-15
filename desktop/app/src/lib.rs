@@ -259,6 +259,7 @@ pub fn run() {
                     let rt = app.state::<Runtime>();
                     match e.id.as_ref() {
                         "settings" => shell::show(app, shell::View::Settings, None),
+                        "setup-again" => shell::show(app, shell::View::Setup, None),
                         "quit" => updates::quit(&rt, "the tray's Quit"),
                         "update" => {
                             let rt = rt.inner().clone();
