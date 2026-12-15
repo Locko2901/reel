@@ -582,7 +582,12 @@ mod tests {
     #[test]
     fn an_obs_the_app_stopped_starting_is_started_again_from_under_the_state_line() {
         let mut st = status("connected", true, "https://clips.example.org");
-        let line = |state: &str| obs_box(state, "OBS stopped (exit code 3); it stopped 5 times in a row");
+        let line = |state: &str| {
+            obs_box(
+                state,
+                "OBS stopped (exit code 3); it stopped 5 times in a row",
+            )
+        };
         st.obs_box = Some(line("running"));
         assert!(!ids(&st).contains(&"obs-again".to_string()));
         st.obs_box = Some(line("gave_up"));
