@@ -156,6 +156,9 @@ pub struct Rendition {
     pub audio_loudness: Option<f64>,
     pub audio_peak: Option<f64>,
     pub audio_measured_at: Option<String>,
+    /// For an edit a device brought along: its id in the library it came from.
+    #[sqlx(default)]
+    pub carried_from: Option<String>,
 }
 
 impl Rendition {
@@ -192,6 +195,7 @@ impl Rendition {
             audio_loudness: None,
             audio_peak: None,
             audio_measured_at: None,
+            carried_from: None,
         }
     }
     pub fn is_ready(&self) -> bool {
@@ -537,6 +541,9 @@ pub struct DeviceUpload {
     pub audio_names: Option<String>,
     #[sqlx(default)]
     pub kind: Option<String>,
+    /// What the clip brings from the library on the PC it comes from, as JSON.
+    #[sqlx(default)]
+    pub carry: Option<String>,
 }
 
 /// An upload from the browser in pieces; `file_key` is the browser's word for the file (its size
@@ -598,6 +605,7 @@ impl DeviceUpload {
             keep_last: None,
             audio_names: None,
             kind: None,
+            carry: None,
         }
     }
 }

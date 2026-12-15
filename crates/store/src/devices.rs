@@ -82,9 +82,9 @@ impl Store {
     }
 
     pub async fn insert_upload(&self, u: &DeviceUpload) -> Result<()> {
-        sqlx::query("INSERT INTO device_upload (id, device_id, user_id, file_name, size, sha256, received, state, recorded_at, game, title, created_at, updated_at, finished_at, clip_id, error, keep_last, audio_names, kind) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)")
+        sqlx::query("INSERT INTO device_upload (id, device_id, user_id, file_name, size, sha256, received, state, recorded_at, game, title, created_at, updated_at, finished_at, clip_id, error, keep_last, audio_names, kind, carry) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)")
             .bind(&u.id).bind(&u.device_id).bind(&u.user_id).bind(&u.file_name).bind(u.size).bind(&u.sha256).bind(u.received).bind(&u.state)
-            .bind(&u.recorded_at).bind(&u.game).bind(&u.title).bind(&u.created_at).bind(&u.updated_at).bind(&u.finished_at).bind(&u.clip_id).bind(&u.error).bind(u.keep_last).bind(&u.audio_names).bind(&u.kind)
+            .bind(&u.recorded_at).bind(&u.game).bind(&u.title).bind(&u.created_at).bind(&u.updated_at).bind(&u.finished_at).bind(&u.clip_id).bind(&u.error).bind(u.keep_last).bind(&u.audio_names).bind(&u.kind).bind(&u.carry)
             .execute(&self.pool).await?;
         Ok(())
     }
@@ -103,6 +103,17 @@ impl Store {
     ) -> Result<Option<DeviceUpload>> {
         sqlx::query_as::<_, DeviceUpload>("SELECT * FROM device_upload WHERE device_id = ? AND sha256 = ? AND state = 'open' ORDER BY created_at DESC LIMIT 1")
             .bind(device_id).bind(sha256).fetch_optional(&self.pool).await
+    }
+
+    /// What an open upload brings along, as the device sent it last.
+    pub async fn set_upload_carry(&self, id: &str, carry: &str) -> Result<()> {
+        sqlx::query("UPDATE device_upload SET carry = ?, updated_at = ? WHERE id = ?")
+            .bind(carry)
+            .bind(now())
+            .bind(id)
+            .execute(&self.pool)
+            .await?;
+        Ok(())
     }
 
     pub async fn upload_received(&self, id: &str, received: i64) -> Result<()> {

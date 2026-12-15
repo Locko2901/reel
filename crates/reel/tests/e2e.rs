@@ -18370,3 +18370,333 @@ async fn the_apps_window_comes_into_the_desktop_library_by_a_ticket_of_this_star
         .unwrap();
     assert_eq!(r.status(), 404, "a server has no way in of the app's");
 }
+
+/// What the 1.23 app sends for a clip: no carry.
+fn older_apps_upload(path: &std::path::Path) -> serde_json::Value {
+    let bytes = std::fs::read(path).unwrap();
+    serde_json::json!({
+        "file_name": path.file_name().unwrap().to_str().unwrap(),
+        "size": bytes.len(),
+        "sha256": reel_pipeline::hash::sha256_of_bytes(&bytes),
+        "recorded_at": "2026-11-09T21:14:00Z",
+        "game": "Ember Pass",
+        "title": "Ember Pass 2026-11-09 22-14",
+        "audio_names": ["Desktop"],
+    })
+}
+
+async fn carried_cuts(env: &Env, clip_id: &str) -> Vec<reel_store::models::Rendition> {
+    env.store()
+        .renditions_of(clip_id)
+        .await
+        .unwrap()
+        .into_iter()
+        .filter(|r| r.carried_from.is_some())
+        .collect()
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_clip_from_the_library_on_a_pc_brings_its_words_marks_and_edits() {
+    let Some(env) = start(AuthMode::Single, vec![]).await else {
+        return;
+    };
+    let (token, device_id) = pair(&env, "pc").await;
+    let (_, who) = dev_json(
+        &env,
+        &token,
+        reqwest::Method::GET,
+        "/api/device/whoami",
+        None,
+    )
+    .await;
+    assert_eq!(who["carries"], true, "{who}");
+    let owner = env
+        .store()
+        .device(&device_id)
+        .await
+        .unwrap()
+        .unwrap()
+        .user_id;
+    let pc = env._dir.path().join("pc");
+    std::fs::create_dir_all(&pc).unwrap();
+    let master = env
+        .synth_at(&pc, "master.mp4", Synth::h264_1080p(12.0, "carried"))
+        .await;
+    let carry = serde_json::json!({
+        "description": "the last round, with the comeback",
+        "recorded_source": "container",
+        "poster_time": 1.5,
+        "others_footage": true,
+        "starred": true,
+        "collections": ["Best of"],
+        "cuts": [
+            { "key": "local-cut-1", "recipe": { "start": 2.0, "end": 8.0 } },
+            { "key": "local-cut-2", "recipe": { "start": 4.0, "mute": true } },
+        ],
+        "current": "local-cut-2",
+    });
+    let (s, v) = upload_whole(
+        &env,
+        &token,
+        &master,
+        4_000_000,
+        serde_json::json!({
+            "title": "The comeback",
+            "game": "Ember Pass",
+            "recorded_at": "2026-11-09T21:14:00Z",
+            "keep_last": 5,
+            "carry": carry,
+        }),
+    )
+    .await;
+    assert_eq!(s, 200, "{v}");
+    let id = v["clip_id"].as_str().unwrap().to_string();
+    env.wait_clip(
+        |c| c.id == id && c.state == "ready",
+        Duration::from_secs(120),
+    )
+    .await;
+    env.wait_no_jobs(Duration::from_secs(180)).await;
+    let clip = env.store().clip(&id).await.unwrap().unwrap();
+    assert_eq!(clip.title, "The comeback");
+    assert_eq!(clip.description, "the last round, with the comeback");
+    assert_eq!(clip.game.as_deref(), Some("Ember Pass"));
+    assert_eq!(
+        clip.recorded_at
+            .as_deref()
+            .and_then(reel_core::format::parse),
+        reel_core::format::parse("2026-11-09T21:14:00Z")
+    );
+    assert_eq!(clip.recorded_source.as_deref(), Some("container"));
+    assert!(clip.others_footage);
+    assert!(env.store().is_starred(&owner, &id).await.unwrap());
+    let best = env
+        .store()
+        .own_collection_named(&owner, "best of")
+        .await
+        .unwrap()
+        .expect("the collection, made for its owner");
+    assert_eq!(best.name, "Best of");
+    assert!(env
+        .store()
+        .collections_of_clip(&id)
+        .await
+        .unwrap()
+        .contains(&best.id));
+    let cuts = carried_cuts(&env, &id).await;
+    assert_eq!(cuts.len(), 2, "both edits, and no cut of the last seconds");
+    let (one, two) = (&cuts[0], &cuts[1]);
+    assert_eq!(
+        (
+            one.carried_from.as_deref(),
+            one.seq,
+            two.carried_from.as_deref(),
+            two.seq
+        ),
+        (Some("local-cut-1"), 1, Some("local-cut-2"), 2),
+        "in the library's order"
+    );
+    assert_eq!(clip.current_id.as_deref(), Some(two.id.as_str()));
+    assert_eq!(clip.poster_time, Some(1.5), "the poster's frame it had");
+    for (cut, len, audio) in [(one, 6.0, true), (two, 8.0, false)] {
+        assert_eq!(cut.state, "ready", "{cut:?}");
+        let file = env.ctx.config().abs(cut.path.as_deref().unwrap());
+        let probe = env.ctx.ff.probe(&file).await.expect("the edit plays");
+        assert!(
+            (probe.duration - len).abs() < 0.6,
+            "{} s, not {len}",
+            probe.duration
+        );
+        assert_eq!(probe.acodec.is_some(), audio, "{probe:?}");
+    }
+    let (_, answer) = dev_json(
+        &env,
+        &token,
+        reqwest::Method::GET,
+        &format!("/api/device/clips/{id}"),
+        None,
+    )
+    .await;
+    let carried = answer["carried"].as_array().unwrap();
+    assert_eq!(carried.len(), 2, "{answer}");
+    assert!(carried.iter().all(|c| c["state"] == "ready"), "{answer}");
+    assert_eq!(carried[1]["current"], true);
+
+    let (s, again) = upload_whole(
+        &env,
+        &token,
+        &master,
+        4_000_000,
+        serde_json::json!({ "title": "The comeback", "carry": carry }),
+    )
+    .await;
+    assert_eq!(
+        (s, again["status"].as_str()),
+        (200, Some("exists")),
+        "{again}"
+    );
+    assert_eq!(again["clip_id"], id.as_str());
+    env.wait_no_jobs(Duration::from_secs(60)).await;
+    assert_eq!(carried_cuts(&env, &id).await.len(), 2, "nothing doubles");
+    let sets = env.store().collections().await.unwrap();
+    assert_eq!(
+        sets.iter()
+            .filter(|c| c.collection.name == "Best of")
+            .count(),
+        1
+    );
+    let n: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM star WHERE clip_id = ?")
+        .bind(&id)
+        .fetch_one(env.store().pool())
+        .await
+        .unwrap();
+    assert_eq!(n, 1);
+    let rows: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM clip WHERE deleted_at IS NULL")
+        .fetch_one(env.store().pool())
+        .await
+        .unwrap();
+    assert_eq!(rows, 1, "one clip");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_older_apps_upload_works_and_its_clip_takes_the_edits_sent_later() {
+    let Some(env) = start(AuthMode::Single, vec![]).await else {
+        return;
+    };
+    let (token, device_id) = pair(&env, "pc").await;
+    let owner = env
+        .store()
+        .device(&device_id)
+        .await
+        .unwrap()
+        .unwrap()
+        .user_id;
+    let pc = env._dir.path().join("pc");
+    std::fs::create_dir_all(&pc).unwrap();
+    let master = env
+        .synth_at(&pc, "master.mp4", Synth::h264_1080p(10.0, "older"))
+        .await;
+    let body = older_apps_upload(&master);
+    let bytes = std::fs::read(&master).unwrap();
+    let (s, v) = dev_json(
+        &env,
+        &token,
+        reqwest::Method::POST,
+        "/api/device/uploads",
+        Some(body),
+    )
+    .await;
+    assert_eq!(s, 201, "the request as the 1.23 app sends it: {v}");
+    let up = v["upload_id"].as_str().unwrap().to_string();
+    let (s, r) = put_chunk(&env, &token, &up, 0, &bytes).await;
+    assert_eq!(s, 200, "{r}");
+    let (s, v) = dev_json(
+        &env,
+        &token,
+        reqwest::Method::POST,
+        &format!("/api/device/uploads/{up}/finish"),
+        None,
+    )
+    .await;
+    assert_eq!(s, 200, "{v}");
+    let id = v["clip_id"].as_str().unwrap().to_string();
+    env.wait_clip(
+        |c| c.id == id && c.state == "ready",
+        Duration::from_secs(120),
+    )
+    .await;
+    env.wait_no_jobs(Duration::from_secs(120)).await;
+    let clip = env.store().clip(&id).await.unwrap().unwrap();
+    assert_eq!(clip.title, "Ember Pass 2026-11-09 22-14");
+    assert_eq!(clip.recorded_source.as_deref(), Some("device"));
+    assert!(clip.description.is_empty() && !clip.others_footage);
+    assert!(carried_cuts(&env, &id).await.is_empty());
+
+    let carry = serde_json::json!({
+        "description": "sent again from the library",
+        "starred": true,
+        "collections": ["Keep"],
+        "cuts": [{ "key": "k", "recipe": { "start": 3.0 } }],
+        "current": "k",
+    });
+    let (s, again) = upload_whole(
+        &env,
+        &token,
+        &master,
+        4_000_000,
+        serde_json::json!({ "title": "another title", "carry": carry }),
+    )
+    .await;
+    assert_eq!(
+        (s, again["status"].as_str()),
+        (200, Some("exists")),
+        "{again}"
+    );
+    env.wait_no_jobs(Duration::from_secs(120)).await;
+    let clip = env.store().clip(&id).await.unwrap().unwrap();
+    assert_eq!(clip.title, "Ember Pass 2026-11-09 22-14", "its title stays");
+    assert_eq!(
+        clip.description, "sent again from the library",
+        "it had none"
+    );
+    assert!(env.store().is_starred(&owner, &id).await.unwrap());
+    assert!(env
+        .store()
+        .own_collection_named(&owner, "Keep")
+        .await
+        .unwrap()
+        .is_some());
+    let cuts = carried_cuts(&env, &id).await;
+    assert_eq!(cuts.len(), 1);
+    assert_eq!(cuts[0].state, "ready");
+    assert_eq!(clip.current_id.as_deref(), Some(cuts[0].id.as_str()));
+
+    sqlx::query("UPDATE rendition SET state = 'failed', error = 'the disk was full' WHERE id = ?")
+        .bind(&cuts[0].id)
+        .execute(env.store().pool())
+        .await
+        .unwrap();
+    sqlx::query("UPDATE clip SET current_id = master_id WHERE id = ?")
+        .bind(&id)
+        .execute(env.store().pool())
+        .await
+        .unwrap();
+    let (_, answer) = dev_json(
+        &env,
+        &token,
+        reqwest::Method::GET,
+        &format!("/api/device/clips/{id}"),
+        None,
+    )
+    .await;
+    assert_eq!(answer["carried"][0]["state"], "failed", "{answer}");
+    assert_eq!(answer["carried"][0]["error"], "the disk was full");
+    let (s, _) = upload_whole(
+        &env,
+        &token,
+        &master,
+        4_000_000,
+        serde_json::json!({ "carry": carry }),
+    )
+    .await;
+    assert_eq!(s, 200);
+    env.wait_no_jobs(Duration::from_secs(120)).await;
+    let cuts = carried_cuts(&env, &id).await;
+    assert_eq!(cuts.len(), 1, "the failed one made again, not beside it");
+    assert_eq!(cuts[0].state, "ready");
+    let clip = env.store().clip(&id).await.unwrap().unwrap();
+    assert_eq!(clip.current_id.as_deref(), Some(cuts[0].id.as_str()));
+
+    let bad = serde_json::json!({ "cuts": [{ "key": "x", "recipe": {} }] });
+    let mut body = older_apps_upload(&master);
+    body["carry"] = bad;
+    let (s, v) = dev_json(
+        &env,
+        &token,
+        reqwest::Method::POST,
+        "/api/device/uploads",
+        Some(body),
+    )
+    .await;
+    assert_eq!(s, 400, "an edit that changes nothing: {v}");
+}

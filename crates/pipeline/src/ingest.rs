@@ -24,6 +24,8 @@ struct Payload {
     keep_last: Option<f64>,
     #[serde(default)]
     audio_names: Option<Vec<String>>,
+    #[serde(default)]
+    carry: Option<reel_core::Carry>,
 }
 
 /// The track names the device gave stand in when the file carries none: OBS writes them as
@@ -266,7 +268,17 @@ async fn process(
         .rendition(&master_id)
         .await?
         .ok_or_else(|| anyhow!("master row missing"))?;
-    let trimmed = first_version(ctx, job, clip, &master, payload.keep_last).await;
+    let carried = match &payload.carry {
+        Some(c) => Some(crate::carry::versions(ctx, &clip.id, &master_id, c).await?),
+        None => None,
+    };
+    let trimmed = match &carried {
+        Some(v) => match &v.current {
+            Some(r) => render_first(ctx, job, clip, r).await,
+            None => None,
+        },
+        None => first_version(ctx, job, clip, &master, payload.keep_last).await,
+    };
     let whole_later = trimmed.is_some();
     let (current, current_poster) = match trimmed {
         Some(first) => {
@@ -310,6 +322,9 @@ async fn process(
             request_cut(ctx, &fresh, recipe.clone(), CutTarget::Version).await?;
         }
     }
+    if let (Some(c), Some(v)) = (&payload.carry, &carried) {
+        crate::carry::after_publish(ctx, &clip.id, c, &v.rest).await?;
+    }
     Ok(Outcome::Published)
 }
 
@@ -347,10 +362,17 @@ async fn first_version(
         seq,
     );
     ctx.store.insert_rendition(&r).await.ok()?;
-    match crate::cut::render(ctx, job, &r, clip).await {
+    render_first(ctx, job, clip, &r).await
+}
+
+/// Renders a queued version before the clip is published, as its current one: its id and poster
+/// time, or none when it fails and the clip stays as it came.
+async fn render_first(ctx: &Ctx, job: &Job, clip: &Clip, r: &Rendition) -> Option<(String, f64)> {
+    let recipe = r.cut_recipe().unwrap_or_default();
+    match crate::cut::render(ctx, job, r, clip).await {
         Ok(made) => {
             tracing::info!(clip = %clip.id, cut = %r.id, what = %recipe.describe(made.probe.duration), copy = made.copy, "published with its first version");
-            Some((r.id, made.poster_time))
+            Some((r.id.clone(), made.poster_time))
         }
         Err(e) => {
             tracing::warn!(clip = %clip.id, error = %format!("{e:#}"), "the first version failed; the clip stays as it came");

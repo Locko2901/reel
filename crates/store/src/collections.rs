@@ -143,6 +143,33 @@ impl Store {
         Ok(rows.iter().map(|r| r.get::<String, _>("id")).collect())
     }
 
+    /// The names of the collections made by hand that hold a clip, by name.
+    pub async fn hand_collection_names(&self, clip_id: &str) -> Result<Vec<String>> {
+        let rows = sqlx::query(
+            "SELECT k.name AS name FROM collection k JOIN collection_clip cc ON cc.collection_id = k.id \
+             WHERE cc.clip_id = ? AND k.game IS NULL ORDER BY k.name COLLATE NOCASE",
+        )
+        .bind(clip_id)
+        .fetch_all(&self.pool)
+        .await?;
+        Ok(rows.iter().map(|r| r.get::<String, _>("name")).collect())
+    }
+
+    /// The oldest collection made by hand by `owner_id` with this name, in any case.
+    pub async fn own_collection_named(
+        &self,
+        owner_id: &str,
+        name: &str,
+    ) -> Result<Option<Collection>> {
+        sqlx::query_as::<_, Collection>(
+            "SELECT * FROM collection WHERE owner_id = ? AND game IS NULL AND lower(name) = lower(?) ORDER BY created_at LIMIT 1",
+        )
+        .bind(owner_id)
+        .bind(name.trim())
+        .fetch_optional(&self.pool)
+        .await
+    }
+
     pub async fn collection_ids_by_clip(&self) -> Result<HashMap<String, Vec<String>>> {
         let rows = sqlx::query("SELECT clip_id, collection_id FROM collection_clip")
             .fetch_all(&self.pool)
