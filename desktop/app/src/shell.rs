@@ -623,6 +623,10 @@ pub fn show(app: &AppHandle, view: View, section: Option<&str>) {
             rt.library_let_go();
         }
     }
+    // the wizard takes the whole window, also when the sheet's Connection page opened it
+    if view == View::Carry {
+        crate::sheet::close(app, "the library's wizard");
+    }
     let view = if view == View::Library && !has_server(app) {
         View::Settings
     } else {

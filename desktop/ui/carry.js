@@ -153,7 +153,7 @@ function renderRun() {
   const failed = run.filter((c) => c.step === 'failed').length;
   const open = run.some((c) => c.step === 'waiting' || c.step === 'server');
   $('#run-head').textContent = clipsWord(run.length);
-  $('#run-line').textContent = `${done} on the server${failed ? `, ${failed} failed` : ''}${open ? '' : run.length ? ', done' : ''}`;
+  $('#run-line').textContent = open ? `${done} of ${run.length} done${failed ? `, ${failed} failed` : ''}` : failed ? `${done} done, ${failed} failed` : 'all done';
   $('#run-line').className = `desc ${failed ? 'st-err' : open ? 'st-active' : 'st-ok'}`;
   $('#run-retry').hidden = !failed || open;
   const removed = run.some((c) => c.step === 'removed');

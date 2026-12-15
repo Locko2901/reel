@@ -136,11 +136,7 @@ impl Runtime {
     pub fn carry_holds_library(&self) -> bool {
         let (open, removed, local) = {
             let g = self.lock();
-            (
-                g.carry.plan.open(),
-                g.carry.plan.clips.iter().any(|c| c.step == Step::Removed),
-                g.local.clone(),
-            )
+            (g.carry.plan.open(), g.carry.plan.trashed(), g.local.clone())
         };
         open || (removed
             && match local {
@@ -265,6 +261,12 @@ impl Runtime {
                 ),
                 Err(e) => return fail(e.to_string()),
             };
+        if p.step == Step::Waiting && !out.master.is_file() {
+            return fail(format!(
+                "its original is not in the library's folder: {}",
+                out.master.display()
+            ));
+        }
         let path = self.carry_record(&p.id, &out);
         if p.step == Step::Waiting {
             match self.carry_send(&path).await {
@@ -461,7 +463,6 @@ impl Runtime {
                     clips = n,
                     "library: paired with clips here; the wizard opens"
                 );
-                crate::sheet::close(&rt.app, "the library's wizard");
                 crate::shell::show(&rt.app, View::Carry, None);
             }
         });

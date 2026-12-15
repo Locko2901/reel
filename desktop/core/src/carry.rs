@@ -49,12 +49,24 @@ pub struct Pick {
     pub bytes: u64,
 }
 
+/// A clip the server has from an earlier run, kept so it is not sent again.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct Sent {
+    pub id: String,
+    /// Its copy here went to the library's trash.
+    #[serde(default)]
+    pub removed: bool,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq)]
 #[serde(default)]
 pub struct Plan {
+    /// The run: the clips picked last, and how far each is.
     pub clips: Vec<Planned>,
     /// The server the run sends to; a run for another server starts afresh.
     pub server: String,
+    /// What earlier runs got to the server.
+    pub sent: Vec<Sent>,
     #[serde(skip)]
     file: Option<PathBuf>,
 }
@@ -96,10 +108,14 @@ impl Plan {
     pub fn add(&mut self, server: &str, picks: &[Pick], remove: bool) -> usize {
         if self.server != server {
             self.clips.retain(|c| c.open());
+            self.sent.clear();
             self.server = server.to_string();
         }
         let mut n = 0;
-        for p in picks {
+        for p in picks
+            .iter()
+            .filter(|p| !self.sent.iter().any(|s| s.id == p.id))
+        {
             match self.clips.iter_mut().find(|c| c.id == p.id) {
                 Some(c) => match c.step {
                     Step::Done | Step::Removed => {}
@@ -173,10 +189,20 @@ impl Plan {
         self.clips.iter().any(Planned::open)
     }
 
-    /// The run is put away once seen: what the server has stays known, so it is not sent again.
+    /// The run is put away once seen: what the server has stays known, so it is not sent again,
+    /// and a clip that failed is dropped from it.
     pub fn dismiss(&mut self) {
-        self.clips
-            .retain(|c| !matches!(c.step, Step::Failed { .. }));
+        for c in &self.clips {
+            if matches!(c.step, Step::Done | Step::Removed)
+                && !self.sent.iter().any(|s| s.id == c.id)
+            {
+                self.sent.push(Sent {
+                    id: c.id.clone(),
+                    removed: c.step == Step::Removed,
+                });
+            }
+        }
+        self.clips.retain(Planned::open);
     }
 
     /// The ids the server has, for the wizard to leave out of a new run.
@@ -185,6 +211,12 @@ impl Plan {
             .iter()
             .filter(|c| matches!(c.step, Step::Done | Step::Removed))
             .map(|c| c.id.as_str())
+            .chain(self.sent.iter().map(|s| s.id.as_str()))
+    }
+
+    /// Whether a run moved a copy here to the library's trash.
+    pub fn trashed(&self) -> bool {
+        self.clips.iter().any(|c| c.step == Step::Removed) || self.sent.iter().any(|s| s.removed)
     }
 }
 
@@ -256,9 +288,20 @@ mod tests {
                 reason: "no".into(),
             },
         );
+        assert!(back.trashed(), "a went to the trash");
         back.dismiss();
-        assert_eq!(back.sent().collect::<Vec<_>>(), ["a", "b"]);
-        assert!(back.get("c").is_none());
+        assert!(back.clips.is_empty(), "put away");
+        assert!(back.trashed(), "and it is still known");
+        let mut sent: Vec<&str> = back.sent().collect();
+        sent.sort();
+        assert_eq!(sent, ["a", "b"]);
+        assert_eq!(
+            back.add("https://s", &[pick("a"), pick("b"), pick("c")], false),
+            1,
+            "the next run lists only what the server lacks"
+        );
+        assert_eq!(back.clips.len(), 1);
+        back.set("c", Step::Done);
         back.add("https://other", &[pick("a")], false);
         assert_eq!(back.clips.len(), 1, "another server: a run of its own");
         assert_eq!(back.get("a").unwrap().step, Step::Waiting);
