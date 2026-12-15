@@ -5,10 +5,10 @@ use sqlx::Row;
 
 impl Store {
     pub async fn insert_rendition(&self, r: &Rendition) -> Result<()> {
-        sqlx::query("INSERT INTO rendition (id, clip_id, kind, derived_from, recipe, state, path, size, duration, width, height, vcodec, acodec, fps, vbitrate, video_copied, seq, created_at, finished_at, error) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)")
+        sqlx::query("INSERT INTO rendition (id, clip_id, kind, derived_from, recipe, state, path, size, duration, width, height, vcodec, acodec, fps, vbitrate, video_copied, seq, created_at, finished_at, error, carried_from) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)")
             .bind(&r.id).bind(&r.clip_id).bind(&r.kind).bind(&r.derived_from).bind(&r.recipe).bind(&r.state).bind(&r.path).bind(r.size)
             .bind(r.duration).bind(r.width).bind(r.height).bind(&r.vcodec).bind(&r.acodec).bind(r.fps).bind(r.vbitrate).bind(r.video_copied)
-            .bind(r.seq).bind(&r.created_at).bind(&r.finished_at).bind(&r.error)
+            .bind(r.seq).bind(&r.created_at).bind(&r.finished_at).bind(&r.error).bind(&r.carried_from)
             .execute(&self.pool).await?;
         Ok(())
     }

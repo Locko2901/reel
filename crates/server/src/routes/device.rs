@@ -123,6 +123,7 @@ pub async fn whoami(
         "normalize_new": cfg.media.normalize_new,
         "loudness_target": cfg.media.loudness_target,
         "clip_titles": true,
+        "carries": true,
     })))
 }
 
@@ -145,6 +146,9 @@ pub struct NewUpload {
     /// "recording" for a session recording; anything else is a clip.
     #[serde(default)]
     pub kind: Option<String>,
+    /// What a clip from the library on the PC brings along; an older app sends none.
+    #[serde(default)]
+    pub carry: Option<reel_core::Carry>,
 }
 
 fn short(s: Option<String>, max: usize) -> Option<String> {
@@ -266,8 +270,27 @@ async fn clip_json(st: &AppState, clip: &Clip) -> AppResult<Value> {
         "preview_error": preview.failed,
         "error": clip.error.as_deref().map(|e| st.ctx.config().hide_paths(e)),
         "share_url": share_url, "created_at": clip.created_at, "recorded_at": clip.recorded_at,
-        "game": clip.game,
+        "game": clip.game, "carried": carried_json(st, clip).await?,
     }))
+}
+
+/// The edits a device brought along, each by its key with the state of its version.
+async fn carried_json(st: &AppState, clip: &Clip) -> AppResult<Vec<Value>> {
+    Ok(st
+        .ctx
+        .store
+        .renditions_of(&clip.id)
+        .await?
+        .into_iter()
+        .filter_map(|r| {
+            let key = r.carried_from.clone()?;
+            Some(json!({
+                "key": key, "state": r.state,
+                "current": clip.current_id.as_deref() == Some(r.id.as_str()),
+                "error": r.error.as_deref().map(|e| st.ctx.config().hide_paths(e)),
+            }))
+        })
+        .collect())
 }
 
 pub async fn create_upload(
@@ -323,8 +346,16 @@ pub async fn create_upload(
         ),
         _ => None,
     };
+    let carry = body
+        .carry
+        .map(reel_core::Carry::checked)
+        .transpose()
+        .map_err(AppError::BadRequest)?;
     if let Some(first) = the_users_copy(&st, &me, &sha).await? {
         st.ctx.store.adopt_clip(&first.id, &me.device.id).await?;
+        if let Some(c) = &carry {
+            reel_pipeline::carry::merge(&st.ctx, &first, c).await?;
+        }
         if !st
             .ctx
             .store
@@ -356,6 +387,12 @@ pub async fn create_upload(
         if offset != open.received {
             st.ctx.store.upload_received(&open.id, offset).await?;
         }
+        if let Some(c) = &carry {
+            st.ctx
+                .store
+                .set_upload_carry(&open.id, &serde_json::to_string(c).unwrap_or_default())
+                .await?;
+        }
         return Ok(Json(json!({ "status": "resumed", "upload_id": open.id, "offset": offset, "chunk_bytes": cfg.device_chunk_bytes() }))
             .into_response());
     }
@@ -364,7 +401,8 @@ pub async fn create_upload(
     u.game = reel_core::games::clean(short(body.game, 80).as_deref());
     u.title = short(body.title, 200);
     u.kind = body.kind.filter(|k| k == reel_pipeline::enqueue::RECORDING);
-    u.keep_last = keep_last.filter(|_| u.kind.is_none());
+    u.keep_last = keep_last.filter(|_| u.kind.is_none() && carry.is_none());
+    u.carry = carry.as_ref().and_then(|c| serde_json::to_string(c).ok());
     u.audio_names = body
         .audio_names
         .filter(|n| !n.is_empty() && n.len() <= 16)
@@ -507,18 +545,40 @@ pub async fn finish_upload(
     if let Some(first) = first {
         let _ = tokio::fs::remove_dir_all(upload_dir(&st, &u.id)).await;
         st.ctx.store.adopt_clip(&first.id, &me.device.id).await?;
+        if let Some(c) = u
+            .carry
+            .as_deref()
+            .and_then(|c| serde_json::from_str(c).ok())
+        {
+            reel_pipeline::carry::merge(&st.ctx, &first, &c).await?;
+        }
         st.ctx.store.upload_done(&u.id, &first.id).await?;
         return Ok(Json(json!({ "clip_id": first.id, "state": first.state })).into_response());
     }
     let target = upload_dir(&st, &u.id).join(&u.file_name);
     tokio::fs::rename(&part, &target).await?;
+    let carry: Option<reel_core::Carry> = u
+        .carry
+        .as_deref()
+        .and_then(|c| serde_json::from_str(c).ok());
+    let source = carry
+        .as_ref()
+        .and_then(|c| c.recorded_source.as_deref())
+        .and_then(reel_core::carry::recorded_source)
+        .unwrap_or("device");
     let (clip, job) = create_clip_for_file(
         &st.ctx,
         NewClip {
             owner_id: Some(me.user.id.clone()),
             title: u.title.clone(),
+            description: carry
+                .as_ref()
+                .map(|c| c.description.clone())
+                .filter(|d| !d.is_empty()),
+            others_footage: carry.as_ref().is_some_and(|c| c.others_footage),
+            carry,
             recorded_at: u.recorded_at.clone(),
-            recorded_source: Some("device"),
+            recorded_source: Some(source),
             source_hash: Some(sha),
             device_id: Some(me.device.id.clone()),
             game: u.game.clone(),

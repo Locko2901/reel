@@ -1,4 +1,5 @@
 pub mod auth;
+pub mod carry;
 pub mod config;
 pub mod events;
 pub mod format;
@@ -14,6 +15,7 @@ pub mod settings;
 pub mod versions;
 pub mod visitors;
 
+pub use carry::Carry;
 pub use config::Config;
 pub use events::{Bus, Event};
 pub use probe::ProbeInfo;

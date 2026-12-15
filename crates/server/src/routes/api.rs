@@ -184,16 +184,7 @@ pub async fn create_cut(
     if clip.state != "ready" {
         return Err(AppError::NotFound);
     }
-    let mut recipe = body.recipe;
-    recipe.gain_db = CutRecipe::check_gain(recipe.gain_db).map_err(AppError::BadRequest)?;
-    if let Some(tracks) = recipe.tracks.as_mut() {
-        if tracks.len() > reel_core::recipe::TRACKS_MAX {
-            return Err(AppError::BadRequest("too many tracks".into()));
-        }
-        for t in tracks.iter_mut() {
-            t.gain_db = CutRecipe::check_gain(t.gain_db).map_err(AppError::BadRequest)?;
-        }
-    }
+    let mut recipe: CutRecipe = body.recipe;
     recipe.loudness = body
         .normalize
         .then(|| st.ctx.config().media.loudness_target as f64);
@@ -207,7 +198,7 @@ pub async fn create_cut(
         let len = end - start.max(0.0);
         recipe.check_picture(len).map_err(AppError::BadRequest)?;
     }
-    let recipe = recipe.settled();
+    let recipe = recipe.checked().map_err(AppError::BadRequest)?;
     if recipe.audio_changed() {
         let master = match clip.master_id.as_deref() {
             Some(m) => st.ctx.store.rendition(m).await?,
@@ -218,18 +209,6 @@ pub async fn create_cut(
                 "this clip has no audio to change".into(),
             ));
         }
-    }
-    if let (Some(s), Some(e)) = (recipe.start, recipe.end) {
-        if e <= s + 0.1 {
-            return Err(AppError::BadRequest(
-                "the end must come after the start".into(),
-            ));
-        }
-    }
-    if recipe.is_noop() {
-        return Err(AppError::BadRequest(
-            "nothing to cut: no trim, no mute, no change of volume, no frame or fades".into(),
-        ));
     }
     let target = if body.as_new_clip {
         CutTarget::NewClip {

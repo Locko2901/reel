@@ -54,7 +54,7 @@ pub async fn run(ctx: &Ctx, job: &Job) -> anyhow::Result<()> {
                 &reason,
             )
             .await?;
-    } else {
+    } else if !aside(job) {
         let now = ctx
             .store
             .clip(&clip.id)
@@ -74,6 +74,14 @@ pub async fn run(ctx: &Ctx, job: &Job) -> anyhow::Result<()> {
         title: clip.title.clone(),
     });
     Ok(())
+}
+
+/// A cut queued to sit beside the current version rather than become it.
+fn aside(job: &Job) -> bool {
+    serde_json::from_str::<serde_json::Value>(&job.payload)
+        .ok()
+        .and_then(|p| p.get("aside").and_then(|a| a.as_bool()))
+        .unwrap_or(false)
 }
 
 /// What a rendered cut leaves for whoever publishes it.

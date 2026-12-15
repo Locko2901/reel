@@ -28,6 +28,11 @@ pub struct NewClip<'a> {
     pub audio_names: Option<Vec<String>>,
     /// `RECORDING` for a session recording; none for a clip.
     pub kind: Option<&'a str>,
+    /// Made of another user's footage, as the library it came from said.
+    pub others_footage: bool,
+    /// What it brings from the library on a PC: its edits, poster, star and collections are
+    /// made once its original is in.
+    pub carry: Option<reel_core::Carry>,
 }
 
 impl<'a> NewClip<'a> {
@@ -48,6 +53,8 @@ impl<'a> NewClip<'a> {
             keep_last: None,
             audio_names: None,
             kind: None,
+            others_footage: false,
+            carry: None,
         }
     }
 }
@@ -158,8 +165,9 @@ pub async fn create_clip_for_file(ctx: &Ctx, new: NewClip<'_>) -> anyhow::Result
     clip.device_id = new.device_id;
     clip.game = game;
     clip.kind = new.kind.filter(|k| *k == RECORDING).map(str::to_string);
+    clip.others_footage = new.others_footage;
     ctx.store.insert_clip(&clip).await.context("insert clip")?;
-    let payload = json!({ "input": new.input.to_string_lossy(), "source": new.source, "relative": new.relative, "recipe": new.recipe, "keep_last": new.keep_last, "audio_names": new.audio_names });
+    let payload = json!({ "input": new.input.to_string_lossy(), "source": new.source, "relative": new.relative, "recipe": new.recipe, "keep_last": new.keep_last, "audio_names": new.audio_names, "carry": new.carry });
     // an upload's clip is about to be shared: its ingest runs in the lane, others wait their turn
     let priority = if matches!(new.source, "device" | "upload") {
         PRIORITY_EMBED
@@ -182,6 +190,12 @@ pub enum CutTarget {
         title: String,
         owner_id: Option<String>,
     },
+    /// A version a device brought from the library on its PC: it keeps its key there, and
+    /// becomes the current one only when it was there.
+    Carried {
+        key: String,
+        current: bool,
+    },
 }
 
 pub struct CutRequest {
@@ -201,6 +215,7 @@ pub async fn request_cut(
         .clone()
         .ok_or_else(|| anyhow!("clip has no master yet"))?;
     let recipe_json = serde_json::to_string(&recipe)?;
+    let mut aside = false;
     let (r, new_clip) = match target {
         CutTarget::Version => {
             let seq = ctx.store.next_cut_seq(&clip.id).await?;
@@ -213,6 +228,13 @@ pub async fn request_cut(
                     Some(recipe_json),
                     seq,
                 ),
+                None,
+            )
+        }
+        CutTarget::Carried { key, current } => {
+            aside = !current;
+            (
+                carried_version(ctx, &clip.id, &master_id, &key, &recipe_json).await?,
                 None,
             )
         }
@@ -251,20 +273,55 @@ pub async fn request_cut(
             )
         }
     };
-    ctx.store.insert_rendition(&r).await?;
-    let job = Job::new(
-        "cut",
-        Some(r.clip_id.clone()),
-        Some(r.id.clone()),
-        json!({}),
-        PRIORITY_CUT,
-    );
-    ctx.store.enqueue(&job).await?;
+    // a carried version is inserted by its own maker, with its key
+    if r.carried_from.is_none() {
+        ctx.store.insert_rendition(&r).await?;
+    }
+    let job = queue_cut(ctx, &r, aside).await?;
     Ok(CutRequest {
         rendition: r,
         job,
         new_clip,
     })
+}
+
+/// A version of a device's edit, inserted queued with the next number and its key.
+pub async fn carried_version(
+    ctx: &Ctx,
+    clip_id: &str,
+    master_id: &str,
+    key: &str,
+    recipe_json: &str,
+) -> anyhow::Result<Rendition> {
+    let seq = ctx.store.next_cut_seq(clip_id).await?;
+    let mut r = Rendition::queued(
+        new_id(),
+        clip_id.to_string(),
+        "cut",
+        Some(master_id.to_string()),
+        Some(recipe_json.to_string()),
+        seq,
+    );
+    r.carried_from = Some(key.to_string());
+    ctx.store.insert_rendition(&r).await?;
+    Ok(r)
+}
+
+/// The job that renders a queued cut; one set `aside` leaves the clip's current version as it is.
+pub async fn queue_cut(ctx: &Ctx, r: &Rendition, aside: bool) -> anyhow::Result<Job> {
+    let job = Job::new(
+        "cut",
+        Some(r.clip_id.clone()),
+        Some(r.id.clone()),
+        if aside {
+            json!({ "aside": true })
+        } else {
+            json!({})
+        },
+        PRIORITY_CUT,
+    );
+    ctx.store.enqueue(&job).await?;
+    Ok(job)
 }
 
 pub enum CutDelete {

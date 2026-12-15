@@ -188,6 +188,38 @@ impl CutRecipe {
         self
     }
 
+    /// The checks a recipe passes whatever clip it cuts: its gains, its tracks, its range, and
+    /// that it changes something; settled.
+    pub fn checked(mut self) -> Result<CutRecipe, String> {
+        self.gain_db = CutRecipe::check_gain(self.gain_db)?;
+        if let Some(tracks) = self.tracks.as_mut() {
+            if tracks.len() > TRACKS_MAX {
+                return Err("too many tracks".into());
+            }
+            for t in tracks.iter_mut() {
+                t.gain_db = CutRecipe::check_gain(t.gain_db)?;
+            }
+        }
+        if self
+            .loudness
+            .is_some_and(|l| !l.is_finite() || !(-70.0..=0.0).contains(&l))
+        {
+            return Err("the loudness is from -70 to 0 LUFS".into());
+        }
+        let recipe = self.settled();
+        if let (Some(s), Some(e)) = (recipe.start, recipe.end) {
+            if e <= s + 0.1 {
+                return Err("the end must come after the start".into());
+            }
+        }
+        if recipe.is_noop() {
+            return Err(
+                "nothing to cut: no trim, no mute, no change of volume, no frame or fades".into(),
+            );
+        }
+        Ok(recipe)
+    }
+
     pub fn check_gain(db: f64) -> Result<f64, String> {
         if !db.is_finite() || !(GAIN_MIN..=GAIN_MAX).contains(&db) {
             return Err(format!("the volume goes from {GAIN_MIN} to +{GAIN_MAX} dB"));
