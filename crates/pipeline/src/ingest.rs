@@ -1,5 +1,6 @@
 use crate::enqueue::{
-    ensure_embed_at, ensure_preview, move_or_copy, request_cut, request_loop_and_strip, CutTarget,
+    ensure_embed_at, ensure_preview, file_time, move_or_copy, request_cut, request_loop_and_strip,
+    title_by_moment, CutTarget,
 };
 use crate::{derived, encode, worker::progress_sink, Ctx};
 use anyhow::{anyhow, Context};
@@ -181,28 +182,19 @@ async fn process(
         ctx.wait_while_held(job).await?;
     }
     if clip.recorded_at.is_none() {
-        match probe
+        let from_file = file_time(input).await;
+        let found = match probe
             .creation_time
             .as_deref()
             .and_then(reel_core::format::parse)
         {
-            Some(ct) => {
-                let _ = ctx
-                    .store
-                    .set_recorded_at(&clip.id, &ct.to_string(), "container")
-                    .await;
-            }
-            None => {
-                if let Some(modified) = tokio::fs::metadata(input)
-                    .await
-                    .ok()
-                    .and_then(|m| m.modified().ok())
-                {
-                    let ts = jiff::Timestamp::try_from(modified)
-                        .map(|t| t.to_string())
-                        .unwrap_or_else(|_| reel_core::format::now());
-                    let _ = ctx.store.set_recorded_at(&clip.id, &ts, "file time").await;
-                }
+            Some(ct) => Some((ct.to_string(), "container")),
+            None => from_file.clone().map(|t| (t, "file time")),
+        };
+        if let Some((at, source)) = found {
+            let _ = ctx.store.set_recorded_at(&clip.id, &at, source).await;
+            if let Err(e) = title_by_moment(ctx, &clip.id, from_file.as_deref()).await {
+                tracing::warn!(clip = %clip.id, error = %e, "no title from the recording time");
             }
         }
     }

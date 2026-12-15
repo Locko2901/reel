@@ -239,6 +239,18 @@ pub fn without_not_a_game(title: &str, d: &DateTime) -> Option<String> {
         .then(|| moment.to_string())
 }
 
+/// Whether a name is one reel gives the files of its library (`master.mp4`, `cut-<id>.mp4`):
+/// it says nothing of the clip, which takes the title of its moment instead.
+pub fn says_nothing(file_name: &str) -> bool {
+    match file_name.strip_suffix(".mp4") {
+        Some("master") => true,
+        Some(stem) => stem
+            .strip_prefix("cut-")
+            .is_some_and(crate::ids::looks_like_id),
+        None => false,
+    }
+}
+
 /// Whether what a name holds besides its date is nothing or a short tag (-clp, -ses), so
 /// the name says only when; words beside the date are a title and stay.
 fn only_a_tag(stem: &str, m: &regex::Match) -> bool {
@@ -530,6 +542,25 @@ mod tests {
         let p = parse_name_at("Medal_2026-10-01_18-22-10_clip.mp4", 2026);
         assert_eq!(p.title, "Medal_2026-10-01_18-22-10_clip");
         assert!(p.recorded_at.is_some());
+    }
+
+    #[test]
+    fn the_names_of_reels_own_files_say_nothing() {
+        let id = crate::ids::new_id();
+        for name in ["master.mp4", &format!("cut-{id}.mp4")] {
+            assert!(says_nothing(name), "{name}");
+        }
+        for name in [
+            "master.mkv",
+            "master copy.mp4",
+            "my master.mp4",
+            "cut-final.mp4",
+            &format!("cut-{id}x.mp4"),
+            &format!("embed-{id}.mp4"),
+            "the bridge jump.mp4",
+        ] {
+            assert!(!says_nothing(name), "{name}");
+        }
     }
 
     fn berlin() -> TimeZone {

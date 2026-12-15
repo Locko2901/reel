@@ -65,6 +65,49 @@ pub fn parsed_title(parsed: &reel_core::names::Parsed, recorded_at: Option<&str>
     parsed.title.clone()
 }
 
+/// The title a clip takes from its moment when its file's name says nothing of it (reel's own
+/// `master.mp4`), as a clip named by its moment does; none without a moment.
+pub fn moment_title(name: &str, game: Option<&str>, recorded_at: Option<&str>) -> Option<String> {
+    if !reel_core::names::says_nothing(name) {
+        return None;
+    }
+    recorded_at.and_then(|r| reel_core::names::title_at(game, r))
+}
+
+/// A file's modified time: the moment a clip is dated by when its file carries no creation time.
+pub async fn file_time(path: &Path) -> Option<String> {
+    let modified = tokio::fs::metadata(path).await.ok()?.modified().ok()?;
+    Some(
+        jiff::Timestamp::try_from(modified)
+            .map(|t| t.to_string())
+            .unwrap_or_else(|_| reel_core::format::now()),
+    )
+}
+
+/// A clip whose file's name says nothing of it takes the title of the moment it keeps, while
+/// its title is still the one it came in with: its name, or its file's time.
+pub async fn title_by_moment(
+    ctx: &Ctx,
+    clip_id: &str,
+    file_time: Option<&str>,
+) -> anyhow::Result<()> {
+    let Some(c) = ctx.store.clip(clip_id).await? else {
+        return Ok(());
+    };
+    let made = |at: Option<&str>| moment_title(&c.source_name, c.game.as_deref(), at);
+    let as_it_came = c.title == parse_name(&c.source_name).title
+        || made(file_time).is_some_and(|t| t == c.title);
+    if !as_it_came {
+        return Ok(());
+    }
+    if let Some(title) = made(c.recorded_at.as_deref()).filter(|t| *t != c.title) {
+        ctx.store
+            .update_clip_text(&c.id, Some(&title), None)
+            .await?;
+    }
+    Ok(())
+}
+
 pub async fn create_clip_for_file(ctx: &Ctx, new: NewClip<'_>) -> anyhow::Result<(Clip, Job)> {
     crate::library::ensure(ctx).await?;
     let name = new
@@ -86,7 +129,17 @@ pub async fn create_clip_for_file(ctx: &Ctx, new: NewClip<'_>) -> anyhow::Result
         (None, Some(parsed_at)) => (Some(parsed_at), "name".to_string()),
         (None, None) => (None, String::new()),
     };
-    let made = parsed_title(&parsed, recorded.as_deref());
+    let game = new
+        .game
+        .filter(|g| !g.trim().is_empty())
+        .or_else(|| parsed.game.clone());
+    // a name that says nothing is titled by its file's time until the ingest finds the moment
+    let moment = match &recorded {
+        None if reel_core::names::says_nothing(&name) => file_time(new.input).await,
+        known => known.clone(),
+    };
+    let made = moment_title(&name, game.as_deref(), moment.as_deref())
+        .unwrap_or_else(|| parsed_title(&parsed, recorded.as_deref()));
     let mut clip = Clip::new(
         new_id(),
         new.title.filter(|t| !t.trim().is_empty()).unwrap_or(made),
@@ -103,7 +156,7 @@ pub async fn create_clip_for_file(ctx: &Ctx, new: NewClip<'_>) -> anyhow::Result
     clip.owner_id = new.owner_id;
     clip.source_hash = new.source_hash;
     clip.device_id = new.device_id;
-    clip.game = new.game.filter(|g| !g.trim().is_empty()).or(parsed.game);
+    clip.game = game;
     clip.kind = new.kind.filter(|k| *k == RECORDING).map(str::to_string);
     ctx.store.insert_clip(&clip).await.context("insert clip")?;
     let payload = json!({ "input": new.input.to_string_lossy(), "source": new.source, "relative": new.relative, "recipe": new.recipe, "keep_last": new.keep_last, "audio_names": new.audio_names });
