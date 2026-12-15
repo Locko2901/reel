@@ -98,9 +98,10 @@ function followServer() {
   own.after(link);
 }
 
-const showSettings = (section) => invoke('view_show', { view: 'settings', section }).catch(err => toast(String(err.message || err), 'err'));
+// Shows the window on one of its views (View in shell.rs), Settings at `section`.
+export const showView = (view, section = null) => invoke('view_show', { view, section }).catch(err => toast(String(err.message || err), 'err'));
 // The app's Settings, which lists this PC's pages and the server's: in place on its own page.
-const toSettings = () => (window.openSection ? window.openSection('first') : showSettings(null));
+const toSettings = () => (window.openSection ? window.openSection('first') : showView('settings'));
 const drawn = (p) => p.then((st) => { if (st && typeof st === 'object' && st.state) renderParts(st); }).catch(e => toast(String(e.message || e), 'err'));
 
 export function bindHeader() {
@@ -125,7 +126,7 @@ export function bindHeader() {
       else if (act === 'obs_again') drawn(invoke('obs_again'));
       else if (act === 'resume_clips') drawn(invoke('recording_pause_set', { paused: false }));
       else if (act === 'resume_uploads') drawn(invoke('pause_set', { paused: false }));
-      else if (act.startsWith('settings:')) showSettings(act.slice(9));
+      else if (act.startsWith('settings:')) showView('settings', act.slice(9));
     },
     save: (which) => runSave(which === 'save' ? 'save_clip' : 'save_and_share'),
     share: async () => {
@@ -138,7 +139,7 @@ export function bindHeader() {
   });
   $('#ver-updates')?.addEventListener('click', (e) => {
     e.preventDefault();
-    showSettings('startup');
+    showView('settings', 'startup');
   });
   const pops = [[$('#user-btn'), $('#user-menu')]];
   const close = () => pops.forEach(([b, p]) => { p.hidden = true; b.setAttribute('aria-expanded', 'false'); });

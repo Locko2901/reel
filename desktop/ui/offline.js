@@ -1,7 +1,7 @@
 // Shown when the server cannot be reached, so it must never need the server. In standalone it is
 // also the page a start waits on for reel on this PC: the library's own layout with its content
 // still to come, so that the library fills it in.
-import { $, invoke, listen, mount, renderParts, toast } from './shell.js';
+import { $, invoke, listen, mount, renderParts, showView, toast } from './shell.js';
 import { bindAsk, renderAsk } from './ask.js';
 
 let status = null;
@@ -73,7 +73,7 @@ async function main() {
   bindAsk();
   $('#offline-retry').onclick = () => invoke('offline_retry').catch(e => toast(String(e.message || e), 'err'));
   const section = () => status && status.offline && status.offline.page_error ? 'status/log' : status && status.mode === 'standalone' ? 'status' : 'server';
-  $('#offline-settings').onclick = () => invoke('view_show', { view: 'settings', section: section() }).catch(e => toast(String(e.message || e), 'err'));
+  $('#offline-settings').onclick = () => showView('settings', section());
   $('#offline-standalone').onclick = async () => {
     try {
       const s = await invoke('settings_get');

@@ -210,7 +210,8 @@ OBS, and how it finds the clips** holds the three groups after them.
 installer that brings OBS, or on Linux an OBS installed on the PC. Its line says how that OBS runs,
 or that it is not in use. Its buttons:
 
-- **Run the setup again** opens the setup, with its tests of the encoders.
+- **Run the setup again** opens the setup, with its tests of the encoders. The tray menu and
+  [Status](status.md#connections) have it too.
 - **Set it up** shows until that setup is done.
 - **Start OBS again** shows once reel stopped starting an OBS that kept stopping, and tries once
   more.
