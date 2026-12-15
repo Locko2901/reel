@@ -610,6 +610,10 @@ pub fn show(app: &AppHandle, view: View, section: Option<&str>) {
             rt.library_let_go();
         }
     }
+    // the setup takes the library's place: the sheet it is asked from would hide it
+    if view == View::Setup {
+        crate::sheet::close(app, "the setup");
+    }
     let view = if view == View::Library && !has_server(app) {
         View::Settings
     } else {
