@@ -9,7 +9,7 @@ use axum::extract::{Multipart, Path, Query, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Redirect, Response};
 use axum::{Extension, Json};
-use reel_pipeline::enqueue::{create_clip_for_file, NewClip};
+use reel_pipeline::enqueue::{create_clip_for_file, set_file_time, NewClip};
 use reel_pipeline::hash::looks_like_sha256;
 use reel_store::models::WebUpload;
 use serde::Deserialize;
@@ -331,6 +331,15 @@ pub async fn abandon_pieces(
 #[derive(Deserialize)]
 pub struct Finish {
     pub sha256: String,
+    /// The file's modified time in the browser, in milliseconds since 1970.
+    #[serde(default)]
+    pub last_modified: Option<f64>,
+}
+
+/// A browser's modified time of a file as a moment: none for zero, before it, or later than now.
+fn file_time(ms: f64) -> Option<std::time::SystemTime> {
+    let t = jiff::Timestamp::from_millisecond(ms as i64).ok()?;
+    (t > jiff::Timestamp::UNIX_EPOCH && t <= jiff::Timestamp::now()).then(|| t.into())
 }
 
 fn clip_answer(status: &str, clip: &reel_store::models::Clip, job_id: Option<&str>) -> Value {
@@ -378,6 +387,9 @@ pub async fn finish_pieces(
     }
     let target = web_dir(&st, &u.id).join(&u.file_name);
     tokio::fs::rename(&p.part, &target).await?;
+    if let Some(at) = body.last_modified.and_then(file_time) {
+        set_file_time(&target, at).await;
+    }
     let (clip, job) = create_clip_for_file(
         &st.ctx,
         NewClip {

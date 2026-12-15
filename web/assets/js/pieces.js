@@ -90,7 +90,7 @@ export async function sendInPieces(file, on) {
     }
     on.progress(file.size, file.size, 'checking');
     await hash.to(at);
-    const f = await call('POST', `/api/uploads/${id}/finish`, { sha256: await hash.hex() }).catch(() => null);
+    const f = await call('POST', `/api/uploads/${id}/finish`, { sha256: await hash.hex(), last_modified: file.lastModified }).catch(() => null);
     if (!f) throw new Paused('the connection broke off');
     if (f.status === 200 && f.data) return f.data;
     if ([409, 422].includes(f.status) && f.data && typeof f.data.offset === 'number') { at = f.data.offset; continue; }

@@ -1783,6 +1783,31 @@ async fn an_upload_from_the_browser_goes_in_pieces_and_resumes() {
     assert_eq!(s, 400);
 }
 
+/// A whole file through the browser's upload in pieces, finished with `finish` and the file's
+/// SHA-256; the clip as the answer names it.
+async fn upload_from_the_browser(
+    env: &Env,
+    path: &std::path::Path,
+    mut finish: serde_json::Value,
+) -> serde_json::Value {
+    let bytes = std::fs::read(path).unwrap();
+    let name = path.file_name().unwrap().to_str().unwrap();
+    let (s, v) = post_json_body(
+        env,
+        "/api/uploads",
+        serde_json::json!({ "file_name": name, "size": bytes.len(), "file_key": name }),
+    )
+    .await;
+    assert_eq!(s, 201, "{v}");
+    let id = v["upload_id"].as_str().unwrap().to_string();
+    let (s, v) = put_piece(env, &id, 0, &bytes).await;
+    assert_eq!(s, 200, "{v}");
+    finish["sha256"] = reel_pipeline::hash::sha256_of_bytes(&bytes).into();
+    let (s, v) = post_json_body(env, &format!("/api/uploads/{id}/finish"), finish).await;
+    assert_eq!((s, v["status"].as_str()), (200, Some("created")), "{v}");
+    v["clip"].clone()
+}
+
 /// A short clip at `out` whose container says it was made at `made`.
 async fn synth_made_at(env: &Env, out: &std::path::Path, label: &str, made: &str) {
     let mut args = Synth::small(2.0, label).args(out);
@@ -1796,6 +1821,103 @@ async fn synth_made_at(env: &Env, out: &std::path::Path, label: &str, made: &str
         .run(&args, 2.0, None)
         .await
         .expect("synthetic clip");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_upload_from_the_browser_is_dated_by_the_files_time_and_reels_own_files_by_their_moment()
+{
+    let Some(env) = start(AuthMode::Single, vec![]).await else {
+        return;
+    };
+    let staged = env._dir.path().join("staged");
+    std::fs::create_dir_all(&staged).unwrap();
+    let before = jiff::Timestamp::now();
+    let day = 24 * 3600 * 1000;
+    let two_months_back =
+        jiff::Timestamp::from_millisecond(before.as_millisecond() - 61 * day).unwrap();
+    let changed = serde_json::json!({ "last_modified": two_months_back.as_millisecond() });
+    let made = "2026-09-01T12:00:00Z";
+    let cut_name = format!("cut-{}.mp4", reel_core::ids::new_id());
+    synth_made_at(&env, &staged.join(&cut_name), "cut", made).await;
+    let sent = [
+        ("old take.mp4", changed.clone()),
+        (cut_name.as_str(), changed.clone()),
+        ("master.mp4", changed.clone()),
+        ("zero.mp4", serde_json::json!({ "last_modified": 0 })),
+        (
+            "ahead.mp4",
+            serde_json::json!({ "last_modified": before.as_millisecond() + day }),
+        ),
+        ("unsaid.mp4", serde_json::json!({})),
+    ];
+    let mut clips = Vec::new();
+    let mut answered = Vec::new();
+    for (name, finish) in sent {
+        let path = staged.join(name);
+        if !path.exists() {
+            env.synth_at(&staged, name, Synth::small(2.0, name)).await;
+        }
+        let answer = upload_from_the_browser(&env, &path, finish).await;
+        let id = answer["id"].as_str().unwrap().to_string();
+        answered.push(answer["title"].as_str().unwrap().to_string());
+        clips.push(
+            env.wait_clip(
+                |c| c.id == id && c.state == "ready",
+                Duration::from_secs(90),
+            )
+            .await,
+        );
+    }
+    let at = |c: &Clip| reel_core::format::parse(c.recorded_at.as_deref().unwrap()).unwrap();
+    let [old, cut, master, zero, ahead, unsaid] = clips.as_slice() else {
+        unreachable!()
+    };
+    assert_eq!(
+        (at(old), old.recorded_source.as_deref(), old.title.as_str()),
+        (two_months_back, Some("file time"), "old take"),
+        "no creation time in the file: the browser's file time, and the file's name as its title"
+    );
+    assert_eq!(
+        (at(cut), cut.recorded_source.as_deref()),
+        (made.parse().unwrap(), Some("container")),
+        "the container's creation time wins over the file time"
+    );
+    assert_eq!(
+        cut.title,
+        reel_core::names::title_at(None, made).unwrap(),
+        "reel's own cut takes the title of the container's moment"
+    );
+    assert_eq!(
+        (at(master), master.recorded_source.as_deref()),
+        (two_months_back, Some("file time"))
+    );
+    assert_eq!(
+        master.title,
+        reel_core::names::title_at(None, master.recorded_at.as_deref().unwrap()).unwrap(),
+        "reel's own master is titled by its moment, as other clips are"
+    );
+    assert_ne!(master.title, "master");
+    assert_eq!(
+        answered[2], master.title,
+        "the upload's answer, which the page shows, names it so already"
+    );
+    assert_eq!(
+        answered[1],
+        reel_core::names::title_at(None, &two_months_back.to_string()).unwrap(),
+        "the cut came in titled by its file's time, before its ingest read the container"
+    );
+    let after = jiff::Timestamp::now();
+    for (c, what) in [
+        (zero, "a file time of 0"),
+        (ahead, "a file time still to come"),
+        (unsaid, "no file time"),
+    ] {
+        assert!(
+            (before..=after).contains(&at(c)) && c.recorded_source.as_deref() == Some("file time"),
+            "{what} dates the clip by its upload: {:?}",
+            c.recorded_at
+        );
+    }
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -8985,6 +9107,47 @@ async fn scan_folder_as(env: &Env, path: &str, mode: &str) -> (u16, serde_json::
         status,
         r.json::<serde_json::Value>().await.unwrap_or_default(),
     )
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_folder_scan_copy_keeps_the_files_time_and_titles_reels_own_master_by_it() {
+    let Some(env) = start(AuthMode::Single, vec![]).await else {
+        return;
+    };
+    let other = tempfile::tempdir().unwrap();
+    let file = env
+        .synth_at(other.path(), "master.mp4", Synth::small(2.0, "scanned"))
+        .await;
+    let then =
+        jiff::Timestamp::from_second(jiff::Timestamp::now().as_second() - 61 * 24 * 3600).unwrap();
+    std::fs::File::options()
+        .write(true)
+        .open(&file)
+        .unwrap()
+        .set_modified(then.into())
+        .unwrap();
+    let (status, d) = scan_folder(&env, &other.path().to_string_lossy()).await;
+    assert_eq!((status, d["queued"].as_u64()), (200, Some(1)), "{d}");
+    let clip = env
+        .wait_clip(
+            |c| c.state == "ready" && c.source == "imported",
+            Duration::from_secs(90),
+        )
+        .await;
+    let recorded = clip.recorded_at.as_deref().unwrap();
+    assert_eq!(
+        (
+            reel_core::format::parse(recorded),
+            clip.recorded_source.as_deref()
+        ),
+        (Some(then), Some("file time")),
+        "the copy keeps the file's time"
+    );
+    assert_eq!(
+        clip.title,
+        reel_core::names::title_at(None, recorded).unwrap()
+    );
+    assert!(file.exists(), "a scan copies");
 }
 
 #[tokio::test(flavor = "multi_thread")]
