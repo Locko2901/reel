@@ -201,8 +201,8 @@ another person's footage, your star, the collections you put it in, and its edit
 The edits go as their recipes: the server makes each one again from the original, in the same
 order, and the one that was current here is current there. A recipe is a few lines where a cut
 file is a second copy of the video to send, and the server makes its own previews and copies
-from each version anyway. A version made by another encoder can differ from the one here by a
-frame at a cut, never in what it keeps.
+from each version anyway. A version made again by another encoder can differ from the one here
+by a frame at a cut.
 
 What stays here: a poster image you uploaded (the server shows the frame chosen before it),
 the library's own previews and copies under a size, which the server makes itself, and the
