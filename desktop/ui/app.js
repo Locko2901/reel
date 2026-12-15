@@ -13,6 +13,7 @@ import { audioPlan, meterIn, renderLevelRows, wordsInto } from './sources.js';
 import { bindLibrary, refreshLibrary, renderLibrary } from './library.js';
 import { bindGames, opened as gamesOpened, refresh as gamesRefresh } from './games.js';
 import { renderPresence } from './presence.js';
+import { bindCards, pick } from './cards.js';
 
 const CTL = 'input, select, button[role="switch"]';
 
@@ -60,15 +61,6 @@ function read(row) {
   if (kind === 'list') return ctl.value.split(',').map(s => s.trim().toLowerCase().replace(/^\./, '')).filter(Boolean);
   if (kind === 'file') return ctl.value.trim() === '' ? null : ctl.value.trim();
   return ctl.value;
-}
-
-function pick(row, value) {
-  for (const b of $$('[role="radio"]', row)) {
-    const on = b.dataset.value === String(value);
-    b.classList.toggle('on', on);
-    b.setAttribute('aria-checked', String(on));
-    b.tabIndex = on || (!$('[role="radio"][data-value="' + value + '"]', row) && b === $('[role="radio"]', row)) ? 0 : -1;
-  }
 }
 
 const stopAt = (secs) => Math.max(0, STOPS.reduce((at, x, i) => (secs >= x ? i : at), 0));
@@ -150,24 +142,7 @@ function capLine() {
 
 function bindRows() {
   capLine();
-  for (const row of $$('.srow[data-kind="cards"]')) {
-    for (const b of $$('[role="radio"]', row)) {
-      b.addEventListener('click', () => {
-        if (b.classList.contains('on')) return;
-        pick(row, b.dataset.value);
-        save(row);
-      });
-      b.addEventListener('keydown', (e) => {
-        const all = $$('[role="radio"]', row).filter((x) => !x.hidden);
-        const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
-        if (!step) return;
-        e.preventDefault();
-        const next = all[(all.indexOf(b) + step + all.length) % all.length];
-        next.focus();
-        next.click();
-      });
-    }
-  }
+  for (const row of $$('.srow[data-kind="cards"]')) bindCards(row, () => save(row));
   const range = $('#length-stops'), n = $('#length-n');
   range.addEventListener('input', () => { n.value = STOPS[+range.value]; renderCosts(); });
   range.addEventListener('change', saveLength);

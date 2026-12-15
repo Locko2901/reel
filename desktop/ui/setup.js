@@ -9,6 +9,7 @@ import { ensureOption, syncCustom, takeInto, takenWords } from './inobs.js';
 import { bindObsBar, renderObsBar } from './obsbar.js';
 import { bindAsk, renderAsk } from './ask.js';
 import { audioPlan, meterIn, renderLevelRows, wordsInto } from './sources.js';
+import { renderStepNav } from './steps.js';
 
 const GUIDED = [['length', 'Clip length'], ['quality', 'Quality'], ['encoder', 'Encoder'], ['capture', 'What to capture'], ['audio', 'Audio'], ['hotkeys', 'Hotkeys'], ['games', 'Games'], ['where', 'Where clips go'], ['look', 'New versions'], ['done', 'Done']];
 const OWN = [['obs', 'Your OBS'], ['needs', 'The replay buffer'], ['hotkeys', 'Hotkeys'], ['games', 'Games'], ['where', 'Where clips go'], ['look', 'New versions'], ['done', 'Done']];
@@ -61,22 +62,8 @@ function pressed(seg, attr, value) {
 }
 
 function renderSteps() {
-  const nav = $('#steps');
-  nav.replaceChildren();
-  if (step === 'choose') return;
-  const at = steps().findIndex(([id]) => id === step);
-  steps().forEach(([id, name], i) => {
-    const a = document.createElement('a');
-    a.href = `#${id}`;
-    a.dataset.step = id;
-    a.className = id === step ? 'now' : (seen.has(id) && i < at ? 'done' : '');
-    const n = document.createElement('i');
-    n.textContent = String(i + 1);
-    const w = document.createElement('span');
-    w.textContent = name;
-    a.append(n, w);
-    nav.append(a);
-  });
+  if (step === 'choose') $('#steps').replaceChildren();
+  else renderStepNav($('#steps'), steps(), step, seen);
 }
 
 function stepLine() {
