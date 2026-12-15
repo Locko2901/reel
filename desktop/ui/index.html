@@ -93,7 +93,7 @@
           </div>
         </div>
         <div class="panel" id="server-panel">
-          <header data-name="Server" data-standalone-name="A server, later" data-docs="connection#server" data-line="the server the app sends every clip to, and the name this PC has on it" data-standalone-line="to add one: pair the app with it here, send clips to it from Status, then switch Mode to connected"></header>
+          <header data-name="Server" data-standalone-name="A server, later" data-docs="connection#server" data-line="the server the app sends every clip to, and the name this PC has on it" data-standalone-line="to add one: pair the app with it here; when the library on this PC holds clips, a wizard then sends them to it and can switch Mode to connected"></header>
           <div class="body flush">
             <div class="srow" data-key="server_url" data-kind="text"><div class="slabel"><b>Server URL</b><span class="shelp" data-docs="connection#server-url">https, such as https://clips.example.com; plain http only for localhost</span></div><div class="sctl"><input type="text" class="in-path mono" aria-label="Server URL"><span class="err" hidden></span></div></div>
             <div class="srow" data-key="device_name" data-kind="text"><div class="slabel"><b>Device name</b><span class="shelp" data-docs="connection#device-name">how this PC shows under Settings, Devices on the server</span></div><div class="sctl"><input type="text" class="in-text" aria-label="Device name"><span class="err" hidden></span></div></div>
@@ -107,8 +107,11 @@
           </div>
         </div>
         <div class="panel" id="send-panel" data-standalone="paired-only">
-          <header data-name="Sending to it" data-docs="connection#sending-to-it" data-line="the clips you send from Status, Upload to the server"></header>
+          <header data-name="Sending to it" data-docs="connection#sending-to-it" data-line="the clips you send from the library on this PC: Upload to the server on Status and in the library's Select bar, and the wizard below"></header>
           <div class="body flush" id="send-rows"></div>
+        </div>
+        <div class="panel" id="carry-panel" data-off hidden>
+          <header data-name="The library on this PC" data-docs="connection#the-library-on-this-pc" data-line="its clips to the paired server, with their edits, and what becomes of the copies here"><span class="desc" id="carry-line"></span><div class="actions"><button class="small" id="carry-open" type="button">Send to the server</button></div></header>
         </div>
       </div>
 

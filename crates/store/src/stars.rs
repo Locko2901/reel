@@ -38,6 +38,15 @@ impl Store {
         )
     }
 
+    /// Whether anyone starred the clip: the one person of the library on a PC.
+    pub async fn starred_by_anyone(&self, clip_id: &str) -> Result<bool> {
+        Ok(sqlx::query("SELECT 1 FROM star WHERE clip_id = ? LIMIT 1")
+            .bind(clip_id)
+            .fetch_optional(&self.pool)
+            .await?
+            .is_some())
+    }
+
     pub async fn starred_ids(&self, user_id: &str) -> Result<HashSet<String>> {
         Ok(sqlx::query("SELECT clip_id FROM star WHERE user_id = ?")
             .bind(user_id)

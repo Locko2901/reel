@@ -538,6 +538,10 @@ impl Paths {
     pub fn ledger_file(&self) -> PathBuf {
         self.data_dir.join("ledger.json")
     }
+    /// The library on this PC on its way to a server.
+    pub fn carry_file(&self) -> PathBuf {
+        self.data_dir.join("carry.json")
+    }
     /// Settings, Games and apps' list.
     pub fn programs_file(&self) -> PathBuf {
         self.config_dir.join("programs.json")

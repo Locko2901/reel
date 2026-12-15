@@ -71,7 +71,8 @@ storage; in standalone this row takes its place.
 
 On by default: a clip that is not on a server too is never moved by the cap. A clip counts as
 sent once it is on a server, such as after **Upload to the server** on
-[Status](status.md#last-clips).
+[Status](status.md#last-clips) or the wizard of
+[The library on this PC](connection.md#the-library-on-this-pc).
 
 So in a library whose clips never go to a server, the cap moves nothing while this is on: the line
 under **Library cap** counts those clips as "on no server yet". Turn it off for the cap to keep a

@@ -191,6 +191,23 @@ export function selectSeveral() {
     } catch (err) { toast(err.message, 'err'); }
   });
 
+  // the library on this PC in the app, paired: the pick goes to the server (the app shows the button)
+  $('[data-bulk="server"]', bar)?.addEventListener('click', async () => {
+    const list = picked();
+    const call = window.__TAURI__?.core?.invoke;
+    if (!list.length || !call) return;
+    try {
+      const d = await call('app_carry_pick', { ids: ids(list) });
+      if (d.to !== 'server') return;
+      toast(d.n ? `${d.n === 1 ? 'The clip goes' : `${d.n} clips go`} to the server; Settings, Connection, The library on this PC shows how far.` : 'The server has them already.', 'ok');
+      leave();
+    } catch (err) { toast(String(err?.message || err), 'err'); }
+  });
+  if (new URLSearchParams(location.search).get('select') === 'server') {
+    enter();
+    say('Pick the clips for the server, then Upload to the server.');
+  }
+
   // a plain download of the pick's token, so the browser's bar or the app's Downloads take it
   const dl = $('#download-dialog');
   $('[data-bulk="download"]', bar).addEventListener('click', async (e) => {

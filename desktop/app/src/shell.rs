@@ -20,6 +20,7 @@ pub const LIBRARY: &str = "library";
 pub const SETTINGS_PAGE: &str = "index.html";
 pub const OFFLINE_PAGE: &str = "offline.html";
 pub const SETUP_PAGE: &str = "setup.html";
+pub const CARRY_PAGE: &str = "carry.html";
 
 /// The mark on the way into the library from the page the window waited on. The page it leads
 /// to draws at once (sheet.js), the waiting page's shapes filling in; it would otherwise hide until
@@ -56,8 +57,9 @@ const LIBRARY_PERMISSIONS: [&str; 3] = [
     "allow-app-settings-revert",
 ];
 
-/// What the library on this PC may ask besides: its files open where they are.
-const STANDALONE_PERMISSIONS: [&str; 1] = ["allow-app-library-open"];
+/// What the library on this PC may ask besides: its files open where they are, and its picks
+/// go to the paired server.
+const STANDALONE_PERMISSIONS: [&str; 2] = ["allow-app-library-open", "allow-app-carry-pick"];
 
 /// What an origin's pages are granted: the remote commands, and the library's own once it is
 /// the library the app shows now (`base`).
@@ -146,6 +148,8 @@ pub enum View {
     Offline,
     /// The setup of the OBS that came with the app.
     Setup,
+    /// The library on this PC to the paired server.
+    Carry,
 }
 
 impl View {
@@ -155,6 +159,7 @@ impl View {
             "settings" => Some(View::Settings),
             "offline" => Some(View::Offline),
             "setup" => Some(View::Setup),
+            "carry" => Some(View::Carry),
             _ => None,
         }
     }
@@ -165,6 +170,7 @@ impl View {
             View::Settings => "settings",
             View::Offline => "offline",
             View::Setup => "setup",
+            View::Carry => "carry",
         }
     }
 }
@@ -207,6 +213,8 @@ pub(crate) fn page_of(url: &Url) -> Option<View> {
         View::Offline
     } else if url.path().ends_with(SETUP_PAGE) {
         View::Setup
+    } else if url.path().ends_with(CARRY_PAGE) {
+        View::Carry
     } else {
         View::Settings
     })
@@ -481,7 +489,7 @@ pub fn owner_busy(app: &AppHandle) -> bool {
 }
 
 fn busy(on: View, library_waits: bool) -> bool {
-    matches!(on, View::Settings | View::Setup) && !library_waits
+    matches!(on, View::Settings | View::Setup | View::Carry) && !library_waits
 }
 
 /// Whether the webview shows one of the app's own pages, the only ones that get its events.
@@ -539,6 +547,11 @@ pub fn go(app: &AppHandle, view: View, section: Option<&str>) {
         View::Setup => {
             if on != Some(View::Setup) {
                 let _ = wv.navigate(local_url(SETUP_PAGE));
+            }
+        }
+        View::Carry => {
+            if on != Some(View::Carry) {
+                let _ = wv.navigate(local_url(CARRY_PAGE));
             }
         }
         View::Library => {
@@ -605,7 +618,7 @@ pub fn show(app: &AppHandle, view: View, section: Option<&str>) {
         tracing::info!(view = view.name(), "window shows, settings over the page");
         return;
     }
-    if matches!(view, View::Settings | View::Setup) {
+    if matches!(view, View::Settings | View::Setup | View::Carry) {
         if let Some(rt) = app.try_state::<Runtime>() {
             rt.library_let_go();
         }
@@ -659,6 +672,7 @@ pub fn reopen(rt: &Runtime, place: &reel_desktop_core::update_steps::Place) {
     match View::parse(&place.view) {
         Some(View::Settings) => show(&rt.app, View::Settings, place.section.as_deref()),
         Some(View::Setup) => show(&rt.app, View::Setup, None),
+        Some(View::Carry) => show(&rt.app, View::Carry, None),
         _ => {
             let path = place.path.as_deref().filter(|p| p.starts_with('/'));
             match path.map(|p| (p, rt.open_library(p))) {
@@ -928,6 +942,7 @@ mod tests {
             include_str!("../../ui/index.html"),
             include_str!("../../ui/offline.html"),
             include_str!("../../ui/setup.html"),
+            include_str!("../../ui/carry.html"),
         ] {
             let at = |href: &str| {
                 page.find(&format!(r#"<link rel="stylesheet" href="{href}">"#))
@@ -1051,8 +1066,10 @@ mod tests {
             include_str!("../../ui/index.html"),
             include_str!("../../ui/offline.html"),
             include_str!("../../ui/setup.html"),
+            include_str!("../../ui/carry.html"),
             include_str!("../../ui/shell.js"),
             include_str!("../../ui/setup.js"),
+            include_str!("../../ui/carry.js"),
         ] {
             assert!(!page.contains("<svg class=\"mark\""), "a copy of the mark");
         }

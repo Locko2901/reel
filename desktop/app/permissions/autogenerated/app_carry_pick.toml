@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-app-carry-pick"
+description = "Enables the app_carry_pick command without any pre-configured scope."
+commands.allow = ["app_carry_pick"]
+
+[[permission]]
+identifier = "deny-app-carry-pick"
+description = "Denies the app_carry_pick command without any pre-configured scope."
+commands.deny = ["app_carry_pick"]

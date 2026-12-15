@@ -351,6 +351,7 @@ Tidy up after a session in a few clicks: star, collect, link, download or delete
 
 | Button | Does |
 |---|---|
+| **Upload to the server** | in the app, on the library on this PC with a server paired: sends them to it with their edits and the rest, the copies here kept ([What goes with each clip](setup/standalone.md#what-goes-with-each-clip)) |
 | **Add to a collection** | puts them in one of your collections, or in a new one named there |
 | **Copy links** | copies each clip's newest link, one a line, ready to paste; a clip of yours without one gets a new link with the defaults |
 | **Download** | one zip of them all (below) |

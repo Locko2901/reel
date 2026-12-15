@@ -71,8 +71,10 @@ server", "on the server, local copy removed" (after [Keep up to](clips.md#cache-
 - **Open**: the clip's page in the window.
 - **Open folder**: the file in its folder, while it is still on this PC.
 - **Upload to the server**: on a clip in the library on this PC that is not on the server yet,
-  while a server is paired. It sends the clip's file
-  ([Add a server later](../setup/standalone.md#add-a-server-later)).
+  while a server is paired. It sends the clip with its edits and the rest
+  ([What goes with each clip](../setup/standalone.md#what-goes-with-each-clip)), the copy here
+  kept; [The library on this PC](connection.md#the-library-on-this-pc) shows how far it is. The
+  library's Select bar sends any pick the same way.
 
 With no clip yet, the group says "No clip yet. Save a replay in OBS."
 

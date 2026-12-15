@@ -72,6 +72,8 @@ pub struct Status {
     /// Standalone: the local reel once it runs; the line says what it is doing otherwise.
     pub local: Option<LocalLine>,
     pub local_line: String,
+    /// How far the library on this PC is on its way to the server; empty without a run.
+    pub carry_line: String,
     pub server_url: String,
     pub server_name: String,
     pub user: String,

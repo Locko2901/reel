@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Your clips to the server</title>
+<link rel="stylesheet" href="assets/reel.css">
+<link rel="stylesheet" href="assets/fonts.css">
+<link rel="stylesheet" href="app.css">
+</head>
+<body data-page="carry">
+<header class="top">
+  <a class="wordmark" href="index.html">reel</a>
+  <span class="muted" id="carry-to">the library on this PC to the server</span>
+</header>
+<main class="page">
+  <div class="wizard" id="wizard">
+    <nav class="steps" id="steps" aria-label="Steps"></nav>
+    <div class="panels">
+      <div class="notice warn" id="carry-notice" role="status" hidden><span class="grow" id="carry-notice-line"></span></div>
+
+      <section data-step="here">
+        <h1>Your clips are on this PC</h1>
+        <p class="intro" id="here-intro">Pairing moved nothing: every clip this app saved is still in the library on this PC. OBS's clips folder looks empty because the library takes each clip in as it is saved. The next steps send them to the server.</p>
+        <div class="panel">
+          <div class="body"><dl class="kv wide" id="here-kv"></dl></div>
+        </div>
+      </section>
+
+      <section data-step="which" hidden>
+        <h1>Which clips</h1>
+        <p class="intro">Each goes with its title, description, date, game, star, collections and edits. One the server has already is not sent again.</p>
+        <div class="panel">
+          <div class="body flush">
+            <div class="srow cards-row" id="which-row"><div class="cards modes" role="radiogroup" aria-label="Which clips"><button type="button" class="card" role="radio" aria-checked="true" data-value="all"><b>All of them</b><span id="which-all"></span></button><button type="button" class="card" role="radio" aria-checked="false" data-value="pick"><b>A pick</b><span id="which-pick">picked in the library, with its Select bar</span></button></div></div>
+            <div class="srow" id="pick-row" hidden><div class="slabel"><b id="pick-count">None picked yet</b><span class="shelp">the library opens with its Select bar; pick the clips there, then Upload to the server brings you back here</span></div><div class="sctl"><button type="button" id="pick-go">Pick in the library</button></div></div>
+          </div>
+        </div>
+      </section>
+
+      <section data-step="after" hidden>
+        <h1>Afterwards, on this PC</h1>
+        <p class="intro">What becomes of each copy here once the server has the clip. Nothing here is touched before the server has checked the whole file and made the clip's edits.</p>
+        <div class="panel">
+          <div class="body flush">
+            <div class="srow cards-row" id="after-row"><div class="cards modes" role="radiogroup" aria-label="Afterwards, on this PC"><button type="button" class="card" role="radio" aria-checked="true" data-value="keep"><b>Keep the copies here</b><span>the library on this PC stays as it is, and both have each clip</span></button><button type="button" class="card" role="radio" aria-checked="false" data-value="remove"><b>Remove each from this PC</b><span id="after-remove"></span></button></div></div>
+          </div>
+        </div>
+        <p class="small muted" id="after-older" hidden></p>
+      </section>
+
+      <section data-step="mode" hidden>
+        <h1>New clips</h1>
+        <p class="intro">Where the clips you save from now on go.</p>
+        <div class="panel">
+          <div class="body flush">
+            <div class="srow cards-row" id="mode-row"><div class="cards modes" role="radiogroup" aria-label="New clips"><button type="button" class="card" role="radio" aria-checked="true" data-value="connected"><b>To the server</b><span id="mode-connected"></span></button><button type="button" class="card" role="radio" aria-checked="false" data-value="standalone"><b>Into the library on this PC</b><span>Mode stays standalone; Upload to the server sends a clip later</span></button></div></div>
+          </div>
+        </div>
+      </section>
+
+      <section data-step="run" hidden>
+        <h1>To the server</h1>
+        <p class="intro" id="run-intro">One clip at a time, after any new clip. If the app quits or the PC restarts, it goes on where it stopped.</p>
+        <div class="panel">
+          <header><h2 id="run-head">Clips</h2><span class="desc" id="run-line" role="status"></span><div class="actions"><button class="small" id="run-retry" type="button" hidden>Retry the failed</button></div></header>
+          <div class="body flush"><table class="cards" id="run"><thead><tr><th>Clip</th><th>State</th><th></th></tr></thead><tbody></tbody></table></div>
+        </div>
+        <p class="small muted" id="run-after"></p>
+      </section>
+
+      <footer id="footer"><button class="quiet" id="back" type="button">Back</button><button class="primary" id="next" type="button">Next</button><span class="err" id="next-err" hidden></span><span class="muted small skip" id="step-line"></span><button class="quiet" id="later" type="button">Not now</button></footer>
+    </div>
+  </div>
+</main>
+<div id="toasts"></div>
+<script type="module" src="carry.js"></script>
+</body>
+</html>

@@ -86,8 +86,12 @@ pub fn config_for(s: &LocalSettings) -> Config {
 
 impl Local {
     pub async fn start(s: &LocalSettings) -> anyhow::Result<Local> {
+        Local::serve(config_for(s)).await
+    }
+
+    /// reel in this process with `cfg`, on a free port of the loopback.
+    pub async fn serve(mut cfg: Config) -> anyhow::Result<Local> {
         let port = free_port()?;
-        let mut cfg = config_for(s);
         cfg.listen = format!("127.0.0.1:{port}");
         cfg.public_url = format!("http://127.0.0.1:{port}");
         cfg.ensure_dirs()?;
@@ -207,21 +211,104 @@ impl Local {
         Ok(clip.id)
     }
 
-    /// A clip's master file and title, for an upload to a server.
-    pub async fn master_of(&self, clip_id: &str) -> anyhow::Result<Option<(PathBuf, String)>> {
+    /// The library's clips that can go to a server, newest first: published, out of the trash.
+    pub async fn held(&self) -> anyhow::Result<Vec<Held>> {
+        let mut out = Vec::new();
+        for row in self.ctx.store.clips("", reel_store::Sort::Newest).await? {
+            let c = row.clip;
+            if c.state != "ready" {
+                continue;
+            }
+            let bytes = match c.master_id.as_deref() {
+                Some(m) => self.ctx.store.rendition(m).await?.and_then(|r| r.size),
+                None => None,
+            };
+            let Some(bytes) = bytes else {
+                continue;
+            };
+            out.push(Held {
+                id: c.id,
+                title: c.title,
+                bytes: bytes.max(0) as u64,
+                recorded_at: c.recorded_at.unwrap_or(c.created_at),
+                sent_to: c.uploaded_to,
+            });
+        }
+        Ok(out)
+    }
+
+    /// A clip as it goes to a server: its master, and what it brings along besides.
+    pub async fn outgoing(&self, clip_id: &str) -> anyhow::Result<Option<Outgoing>> {
+        let store = &self.ctx.store;
+        let Some(clip) = store.clip(clip_id).await? else {
+            return Ok(None);
+        };
+        let versions = store.renditions_of(clip_id).await?;
+        let Some(master) = versions
+            .iter()
+            .find(|r| Some(r.id.as_str()) == clip.master_id.as_deref())
+            .filter(|m| m.is_ready())
+        else {
+            return Ok(None);
+        };
+        let file = self
+            .ctx
+            .config()
+            .abs(master.path.as_deref().unwrap_or_default());
+        let cuts: Vec<reel_core::carry::CarriedCut> = versions
+            .iter()
+            .filter(|r| r.kind == "cut" && r.is_ready())
+            .filter_map(|r| {
+                Some(reel_core::carry::CarriedCut {
+                    key: r.id.clone(),
+                    recipe: r.cut_recipe()?,
+                })
+            })
+            .collect();
+        let current = clip
+            .current_id
+            .clone()
+            .filter(|c| cuts.iter().any(|k| &k.key == c));
+        let carry = reel_core::Carry {
+            description: clip.description.clone(),
+            recorded_source: clip.recorded_source.clone(),
+            poster_time: clip.poster_time,
+            others_footage: clip.others_footage,
+            starred: store.starred_by_anyone(clip_id).await?,
+            collections: store.hand_collection_names(clip_id).await?,
+            cuts,
+            current,
+        };
+        Ok(Some(Outgoing {
+            size: std::fs::metadata(&file).map(|m| m.len()).unwrap_or(0),
+            master: file,
+            recording: clip.is_recording(),
+            title: clip.title,
+            game: clip.game,
+            recorded_at: clip.recorded_at,
+            carry,
+        }))
+    }
+
+    /// Moves a clip to the library's trash, as a delete in it does: kept there for the trash's
+    /// days, where Restore brings it back.
+    pub async fn remove(&self, clip_id: &str, by: &str) -> anyhow::Result<()> {
         let Some(clip) = self.ctx.store.clip(clip_id).await? else {
-            return Ok(None);
+            return Ok(());
         };
-        let Some(mid) = clip.master_id.as_deref() else {
-            return Ok(None);
-        };
-        let Some(master) = self.ctx.store.rendition(mid).await? else {
-            return Ok(None);
-        };
-        let Some(rel) = master.path.as_deref() else {
-            return Ok(None);
-        };
-        Ok(Some((self.ctx.config().abs(rel), clip.title)))
+        if clip.deleted_at.is_some() {
+            return Ok(());
+        }
+        reel_pipeline::enqueue::trash_clip(&self.ctx, &clip).await?;
+        self.ctx.store.set_deleted_by(clip_id, by).await?;
+        Ok(())
+    }
+
+    /// Whether the library's trash holds anything, which reel on this PC empties by its days.
+    pub fn trash_holds(&self) -> bool {
+        std::fs::read_dir(self.ctx.config().trash_dir())
+            .map(|mut d| d.next().is_some())
+            .unwrap_or(false)
     }
 
     pub async fn mark_uploaded(&self, clip_id: &str, server: &str) -> anyhow::Result<()> {
@@ -253,6 +340,29 @@ impl Local {
         tokio::time::sleep(std::time::Duration::from_secs(1)).await;
         tracing::info!("standalone: reel's database is closed");
     }
+}
+
+/// A clip of the library as the wizard that sends it to a server counts it.
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct Held {
+    pub id: String,
+    pub title: String,
+    /// Its master's, the file that goes up.
+    pub bytes: u64,
+    pub recorded_at: String,
+    /// The server it went to before, when one has it.
+    pub sent_to: Option<String>,
+}
+
+/// A clip of the library on its way to a server.
+pub struct Outgoing {
+    pub master: PathBuf,
+    pub size: u64,
+    pub title: String,
+    pub game: Option<String>,
+    pub recorded_at: Option<String>,
+    pub recording: bool,
+    pub carry: reel_core::Carry,
 }
 
 /// What the app knows of a clip it hands to the library on this PC.

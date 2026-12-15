@@ -1,4 +1,5 @@
 //! The Tauri shell: tray, window, plugins and hotkeys; the logic lives in reel-desktop-core.
+mod carry;
 mod commands;
 mod detect;
 mod downloads;
@@ -178,6 +179,14 @@ pub fn run() {
             commands::app_close_settings,
             commands::app_download_open,
             files::app_library_open,
+            carry::app_carry_pick,
+            carry::carry_get,
+            carry::carry_start,
+            carry::carry_retry,
+            carry::carry_dismiss,
+            carry::carry_open,
+            carry::carry_close,
+            carry::carry_pick,
             commands::view_show,
             commands::view_get,
             commands::offline_retry,
