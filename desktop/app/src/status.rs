@@ -214,9 +214,13 @@ pub struct Panel {
     pub save_share: bool,
     pub share_last: bool,
     pub shares: bool,
+    /// Run the setup again in this menu and in the tray's: while the OBS that came with reel is
+    /// in use, as under Settings, Capture.
+    pub setup_again: bool,
 }
 
 pub fn panel(st: &Status) -> Panel {
+    let setup_again = st.obs_box.is_some();
     if st.mode != "standalone" {
         return Panel {
             place: "Server".into(),
@@ -225,6 +229,7 @@ pub fn panel(st: &Status) -> Panel {
             save_share: true,
             share_last: true,
             shares: true,
+            setup_again,
         };
     }
     let place_state = match &st.local {
@@ -253,6 +258,7 @@ pub fn panel(st: &Status) -> Panel {
         save_share: false,
         share_last: false,
         shares: false,
+        setup_again,
     }
 }
 
@@ -1901,6 +1907,24 @@ mod tests {
                 "reel on this PC is not running".into()
             )
         );
+    }
+
+    #[test]
+    fn run_the_setup_again_is_in_the_bars_menu_while_the_obs_that_came_with_reel_is_in_use() {
+        for mode in ["connected", "standalone"] {
+            let mut st = Status {
+                mode: mode.into(),
+                ..Status::default()
+            };
+            assert!(
+                !panel(&st).setup_again,
+                "{mode}: your own OBS, or none that came with reel"
+            );
+            for state in ["running", "closed", "gave_up"] {
+                st.obs_box = Some(crate::obsbox::BoxLine::in_use(state, "OBS 33.0.1 runs"));
+                assert!(panel(&st).setup_again, "{mode}, {state}");
+            }
+        }
     }
 
     #[test]

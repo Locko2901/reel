@@ -142,6 +142,7 @@ const COMMANDS: &[&str] = &[
     "app_recording_pause_set",
     "app_session_set",
     "app_obs_again",
+    "app_setup_again",
     "app_open_settings",
     "app_open_docs",
     "app_open_link",

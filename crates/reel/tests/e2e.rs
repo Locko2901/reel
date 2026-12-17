@@ -11999,6 +11999,10 @@ async fn the_apps_parts_in_the_header_stay_hidden_in_a_browser() {
                 && html.contains(r#"<label class="toggle">Pause uploads <button type="button" class="switch" role="switch" aria-checked="false" id="app-pause">"#),
             "{path}: the app's parts are in its bar at the page's foot, hidden until the app shows it"
         );
+        assert!(
+            html.contains(r##"id="ver-updates">Updates</a><a class="btn small quiet" href="#" id="app-setup-again" hidden>Run the setup again</a></div>"##),
+            "{path}: Run the setup again ends the bar's menu, hidden until the app offers it"
+        );
         let header =
             &html[html.find("<header class=\"top\">").unwrap()..html.find("</header>").unwrap()];
         for gone in ["id=\"app-", "id=\"upload-link\"", "Save clip", "Record"] {

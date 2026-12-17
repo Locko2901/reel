@@ -32,7 +32,7 @@ pub const ARRIVES: &str = "reel-arrives";
 pub(crate) const BACKGROUND: tauri::window::Color = tauri::window::Color(0x0d, 0x0b, 0x10, 0xff);
 
 /// The only commands a reel page inside the app may call.
-const REMOTE_PERMISSIONS: [&str; 14] = [
+const REMOTE_PERMISSIONS: [&str; 15] = [
     "allow-app-status",
     "allow-app-page-error",
     "allow-app-share-last",
@@ -42,6 +42,7 @@ const REMOTE_PERMISSIONS: [&str; 14] = [
     "allow-app-recording-pause-set",
     "allow-app-session-set",
     "allow-app-obs-again",
+    "allow-app-setup-again",
     "allow-app-open-settings",
     "allow-app-download-open",
     "allow-app-open-docs",
@@ -1064,6 +1065,24 @@ mod tests {
     }
 
     #[test]
+    fn the_bars_menu_has_run_the_setup_again_hidden_on_the_servers_pages_and_the_apps() {
+        let entry = r##"id="ver-updates">Updates</a><a class="btn small quiet" href="#" id="app-setup-again" hidden>Run the setup again</a></div>"##;
+        for (whose, page) in [
+            (
+                "the server's",
+                include_str!("../../../web/templates/base.html"),
+            ),
+            ("the app's", include_str!("../../ui/shell.js")),
+        ] {
+            assert_eq!(
+                page.matches(entry).count(),
+                1,
+                "{whose} bar: after Updates, hidden until the app offers it"
+            );
+        }
+    }
+
+    #[test]
     fn the_apps_pages_draw_the_servers_mark() {
         let mark = include_str!("../../../web/templates/mark.html").trim();
         let built = std::fs::read_to_string(
@@ -1189,6 +1208,10 @@ mod tests {
             "the server's pages while the app runs standalone"
         );
         assert_eq!(grants(server, false, ""), REMOTE_PERMISSIONS.to_vec());
+        assert!(
+            REMOTE_PERMISSIONS.contains(&"allow-app-setup-again"),
+            "Run the setup again in the bar's menu of a server's page"
+        );
     }
 
     #[test]

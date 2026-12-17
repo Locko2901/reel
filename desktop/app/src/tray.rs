@@ -147,7 +147,7 @@ pub fn items(st: &Status) -> Vec<Item> {
     ));
     out.push(act("settings", "Open settings", true));
     // while the OBS that came with reel is in use, as under Settings, Capture
-    if st.obs_box.is_some() {
+    if st.panel.setup_again {
         out.push(act("setup-again", "Run the setup again", true));
     }
     // On Linux OBS's own tray icon opens its window.
@@ -393,6 +393,7 @@ fn writer(app: &AppHandle) -> &'static std::sync::mpsc::Sender<(Vec<Item>, Strin
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::obsbox::BoxLine;
     use crate::status::{Action, RecentItem};
 
     fn flat(items: &[Item]) -> Vec<(String, bool)> {
@@ -491,19 +492,6 @@ mod tests {
             .collect()
     }
 
-    /// The OBS that came with reel, in use, in `state`.
-    fn obs_box(state: &str, line: &str) -> crate::obsbox::BoxLine {
-        crate::obsbox::BoxLine {
-            state: state.into(),
-            line: line.into(),
-            shown: false,
-            version: "33.0.1".into(),
-            elevated: false,
-            without_rights: false,
-            can_show: true,
-        }
-    }
-
     #[test]
     fn the_game_that_runs_has_a_line_and_a_new_one_in_full_screen_is_offered_to_sort() {
         let mut st = status("standalone", false, "");
@@ -582,7 +570,7 @@ mod tests {
     fn an_obs_the_app_stopped_starting_is_started_again_from_under_the_state_line() {
         let mut st = status("connected", true, "https://clips.example.org");
         let line = |state: &str| {
-            obs_box(
+            BoxLine::in_use(
                 state,
                 "OBS stopped (exit code 3); it stopped 5 times in a row",
             )
@@ -598,7 +586,7 @@ mod tests {
     #[test]
     fn an_obs_closed_until_a_game_starts_says_so_and_still_opens_and_records() {
         let mut st = status("standalone", false, "");
-        let closed = obs_box("closed", crate::obsbox::CLOSED);
+        let closed = BoxLine::in_use("closed", crate::obsbox::CLOSED);
         say(
             &mut st,
             crate::status::Facts {
@@ -782,7 +770,8 @@ mod tests {
                 "{mode}: your own OBS, or none that came with reel"
             );
             for state in ["running", "closed", "gave_up"] {
-                st.obs_box = Some(obs_box(state, "OBS 33.0.1 runs hidden"));
+                st.obs_box = Some(BoxLine::in_use(state, "OBS 33.0.1 runs hidden"));
+                st.panel = crate::status::panel(&st);
                 let got = entries(&st);
                 let at = got
                     .iter()
