@@ -58,7 +58,9 @@ waiting."
 **Upload now** sends a found clip, and **Retry** tries a failed one again. In standalone, **Add
 now** takes a found clip into the library on this PC. **Open folder** shows the file in its
 folder. A clip sent with **Upload to the server** comes through this queue too, with the bandwidth
-limit and the chunk size of [Sending to it](connection.md#sending-to-it).
+limit and the chunk size of [Sending to it](connection.md#sending-to-it). Its **Retry** here is the
+one of [the library's wizard](../setup/standalone.md#add-a-server-later): the clip goes again in
+that run, and its row here and the wizard's say the same.
 
 ## Last clips {#last-clips}
 
