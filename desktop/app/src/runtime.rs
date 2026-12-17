@@ -3309,10 +3309,7 @@ impl Runtime {
             .find(|c| matches!(c.state, ClipState::Found | ClipState::Failed { .. }))
             .map(|c| c.path.clone());
         match last {
-            Some(p) => {
-                self.back_to_found(&p);
-                self.enqueue(&p);
-            }
+            Some(p) => self.take_again(&p),
             None => notify::show(&self.app, "Nothing to upload", "No clip is waiting."),
         }
     }
@@ -3762,9 +3759,14 @@ impl Runtime {
         }
     }
 
-    /// Retry and Upload now: in standalone a clip goes into the local library again, and only a
-    /// master for Upload to the server goes to the server's queue.
+    /// Retry and Upload now: a clip of the library's run to the server goes again in the run, as
+    /// its own Retry sends it; in standalone any other clip goes into the local library again, and
+    /// only a master for Upload to the server goes to the server's queue.
     pub fn take_again(&self, path: &Path) {
+        if let Some(id) = self.carry_clip(path) {
+            self.carry_again(Some(&id));
+            return;
+        }
         let bridge = self.lock().ledger.get(path).is_some_and(|c| c.keep);
         self.back_to_found(path);
         if self.is_standalone() && !bridge {

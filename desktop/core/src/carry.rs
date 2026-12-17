@@ -178,9 +178,9 @@ impl Plan {
         }
     }
 
-    /// Retry: the failed clip named, or every failed one, waits again. How many.
-    pub fn retry(&mut self, id: Option<&str>) -> usize {
-        let mut n = 0;
+    /// Retry: the failed clip named, or every failed one, waits again. Their ids.
+    pub fn retry(&mut self, id: Option<&str>) -> Vec<String> {
+        let mut again = Vec::new();
         for c in self
             .clips
             .iter_mut()
@@ -188,10 +188,10 @@ impl Plan {
         {
             if matches!(c.step, Step::Failed { .. }) {
                 c.step = Step::Waiting;
-                n += 1;
+                again.push(c.id.clone());
             }
         }
-        n
+        again
     }
 
     pub fn open(&self) -> bool {
@@ -288,8 +288,8 @@ mod tests {
                 reason: "no".into(),
             },
         );
-        assert_eq!(back.retry(Some("c")), 1);
-        assert_eq!(back.retry(None), 1);
+        assert_eq!(back.retry(Some("c")), ["c"]);
+        assert_eq!(back.retry(None), ["b"]);
         back.set("b", Step::Done);
         back.set(
             "c",

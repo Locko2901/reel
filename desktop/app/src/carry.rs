@@ -6,7 +6,7 @@ use crate::shell::View;
 use crate::standalone::{Local, Outgoing};
 use reel_desktop_core::api::{Api, Created, NewUpload};
 use reel_desktop_core::carry::{Pick, Plan, Step};
-use reel_desktop_core::ledger::ClipState;
+use reel_desktop_core::ledger::{ClipState, Ledger};
 use reel_desktop_core::settings::Mode;
 use reel_desktop_core::uploader::{self, Carried, Control, Making, UploadMeta};
 use reel_desktop_core::why::Why;
@@ -104,6 +104,26 @@ impl Runtime {
         });
     }
 
+    /// The wizard's Retry and the Queue's: see [`again`].
+    pub fn carry_again(&self, id: Option<&str>) -> usize {
+        let n = {
+            let mut g = self.lock();
+            let g = &mut *g;
+            again(&mut g.carry.plan, &mut g.ledger, id)
+        };
+        tracing::info!(clip = ?id, n, "library: Retry");
+        self.carry_save();
+        self.carry_kick();
+        self.push_status();
+        n
+    }
+
+    /// The run's clip whose original `path` is: see [`run_clip`].
+    pub fn carry_clip(&self, path: &Path) -> Option<String> {
+        let g = self.lock();
+        run_clip(&g.carry.plan, &g.ledger, path)
+    }
+
     /// At the start: a master queued for the server by an app before the run existed joins it.
     pub fn carry_resume(&self) {
         let orphans: Vec<Pick> = {
@@ -172,6 +192,9 @@ impl Runtime {
             }
             {
                 let mut g = self.lock();
+                if let Step::Failed { reason } = &step {
+                    fail_in_queue(&mut g.ledger, &p.id, reason);
+                }
                 g.carry.plan.set(&p.id, step);
                 g.carry.making = None;
                 g.carry.on = None;
@@ -261,7 +284,9 @@ impl Runtime {
                 .filter(|c| c.open())
                 .map(|c| c.id.clone())
                 .collect();
+            let reason = why.to_string();
             for id in open {
+                fail_in_queue(&mut g.ledger, &id, &reason);
                 g.carry.plan.set(&id, why.clone().into());
             }
         }
@@ -284,13 +309,11 @@ impl Runtime {
                 return Why::LibraryUnread.into();
             }
         };
+        let path = self.carry_record(&p.id, &out);
         if p.step == Step::Waiting {
             if let Err(why) = original(&out) {
                 return why.into();
             }
-        }
-        let path = self.carry_record(&p.id, &out);
-        if p.step == Step::Waiting {
             match self.carry_send(&path).await {
                 Ok(server_id) => {
                     let mut g = self.lock();
@@ -688,6 +711,40 @@ pub struct Settle<'a> {
     pub remove: bool,
 }
 
+/// Retry in the run: the failed clip named, or every failed one, waits again, and the row its
+/// original has in the Queue says it is queued. How many.
+pub fn again(plan: &mut Plan, ledger: &mut Ledger, id: Option<&str>) -> usize {
+    let again = plan.retry(id);
+    for id in &again {
+        let failed = ledger
+            .library_master(id)
+            .filter(|c| matches!(c.state, ClipState::Failed { .. }))
+            .map(|c| c.path.clone());
+        if let Some(p) = failed {
+            let _ = ledger.mark_queued(&p);
+        }
+    }
+    again.len()
+}
+
+/// The run's clip whose original `path` is, while the run lists it.
+pub fn run_clip(plan: &Plan, ledger: &Ledger, path: &Path) -> Option<String> {
+    let id = ledger.get(path).filter(|c| c.keep)?.local_clip_id.clone()?;
+    plan.get(&id).map(|_| id)
+}
+
+/// A clip of the run failed: the row its original has in the Queue while it waits there fails
+/// too, with the run's words.
+fn fail_in_queue(ledger: &mut Ledger, id: &str, reason: &str) {
+    let waiting = ledger
+        .library_master(id)
+        .filter(|c| matches!(c.state, ClipState::Found | ClipState::Queued))
+        .map(|c| c.path.clone());
+    if let Some(p) = waiting {
+        let _ = ledger.mark_failed(&p, reason);
+    }
+}
+
 /// The clip's original can be read here, as its upload will read it.
 pub fn original(out: &Outgoing) -> Result<(), Why> {
     std::fs::File::open(&out.master).map(drop).map_err(|e| {
@@ -844,11 +901,7 @@ pub async fn carry_start(
 
 #[tauri::command]
 pub fn carry_retry(rt: TauriState<'_, Runtime>, id: Option<String>) -> R<usize> {
-    let n = rt.lock().carry.plan.retry(id.as_deref());
-    rt.carry_save();
-    rt.carry_kick();
-    rt.push_status();
-    Ok(n)
+    Ok(rt.carry_again(id.as_deref()))
 }
 
 #[tauri::command]
@@ -1036,6 +1089,52 @@ mod tests {
             remove,
         };
         settle(local, api, s, |_| {}).await
+    }
+
+    /// Retry on the Queue's row of a clip of the run is the run's own Retry: the run's row and
+    /// the Queue's go again together, and an upload of no run is left to the queue.
+    #[test]
+    fn retry_in_the_queue_is_the_runs_own_retry() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut plan = Plan::empty(&dir.path().join("carry.json"));
+        let pick = |id: &str| Pick {
+            id: id.into(),
+            title: format!("Round {id}"),
+            bytes: 10,
+        };
+        plan.add("https://s", &[pick("a"), pick("b")], false);
+        let mut ledger = Ledger::load(&dir.path().join("ledger.json")).unwrap();
+        let master = dir.path().join("library").join("a").join("master.mp4");
+        let c = ledger.found(&master, 10).unwrap();
+        c.keep = true;
+        c.local_clip_id = Some("a".into());
+        c.title = Some("Round a".into());
+        let lone = dir.path().join("Replay 2026-12-17 16-00-00.mkv");
+        ledger.found(&lone, 10).unwrap();
+        ledger.mark_failed(&lone, "no").unwrap();
+
+        let gone = Why::OriginalGone(master.clone()).to_string();
+        fail_in_queue(&mut ledger, "a", &gone);
+        plan.set(
+            "a",
+            Step::Failed {
+                reason: gone.clone(),
+            },
+        );
+        assert_eq!(
+            ledger.get(&master).unwrap().state,
+            ClipState::Failed { reason: gone },
+            "the Queue's row says what the run's row says"
+        );
+
+        let id = run_clip(&plan, &ledger, &master);
+        assert_eq!(id.as_deref(), Some("a"));
+        assert_eq!(run_clip(&plan, &ledger, &lone), None);
+        assert_eq!(again(&mut plan, &mut ledger, id.as_deref()), 1);
+        assert_eq!(plan.get("a").unwrap().step, Step::Waiting);
+        assert_eq!(ledger.get(&master).unwrap().state, ClipState::Queued);
+        assert_eq!(plan.get("b").unwrap().step, Step::Waiting);
+        assert_eq!(ledger.get(&lone).unwrap().state.word(), "failed");
     }
 
     fn fast() -> Control {
