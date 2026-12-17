@@ -122,7 +122,7 @@ impl Runtime {
                     let id = c.local_clip_id.clone()?;
                     g.carry.plan.get(&id).is_none().then(|| Pick {
                         id,
-                        title: c.title.clone().unwrap_or_else(|| c.name.clone()),
+                        title: c.shown().to_string(),
                         bytes: c.size,
                     })
                 })

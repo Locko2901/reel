@@ -845,45 +845,11 @@ impl Runtime {
                 record: k.record.clone(),
             }
         };
-        let mut queue: Vec<QueueItem> = g
-            .ledger
-            .pending()
-            .iter()
-            .map(|c| {
-                let (sent, total) = match &g.uploading {
-                    Some((p, _, s, t)) if *p == c.path => (*s, *t),
-                    _ => (0, c.size),
-                };
-                QueueItem {
-                    path: c.path.display().to_string(),
-                    name: c.name.clone(),
-                    state: if g.uploading.as_ref().map(|u| &u.0) == Some(&c.path) {
-                        "uploading".into()
-                    } else if matches!(c.state, ClipState::Queued)
-                        && (g.paused_by_user || g.paused_fullscreen)
-                    {
-                        "paused".into()
-                    } else {
-                        c.state.word().into()
-                    },
-                    sent,
-                    total,
-                    error: None,
-                }
-            })
-            .collect();
-        for c in g.ledger.recent(50) {
-            if let ClipState::Failed { reason } = &c.state {
-                queue.push(QueueItem {
-                    path: c.path.display().to_string(),
-                    name: c.name.clone(),
-                    state: "failed".into(),
-                    sent: 0,
-                    total: c.size,
-                    error: Some(reason.clone()),
-                });
-            }
-        }
+        let queue = queue_items(
+            &g.ledger,
+            g.uploading.as_ref(),
+            g.paused_by_user || g.paused_fullscreen,
+        );
         let recent = g
             .ledger
             .recent(8)
@@ -899,8 +865,7 @@ impl Runtime {
             })
             .map(|c| RecentItem {
                 clip_id: c.clip_id.clone(),
-                name: c.name.clone(),
-                title: c.title.clone(),
+                name: c.shown().to_string(),
                 when: relative(c.found_at),
                 state: c.state.word().into(),
                 local_clip_id: c.local_clip_id.clone(),
@@ -3385,7 +3350,7 @@ impl Runtime {
                 let _ = g.ledger.mark_failed(path, &reason);
                 drop(g);
                 tracing::warn!(path = %path.display(), error = %reason, "upload failed");
-                notify::show(&self.app, "Upload failed", &reason);
+                self.tell_failed(path, &reason);
                 self.push_status();
                 return;
             }
@@ -3395,7 +3360,7 @@ impl Runtime {
                 g.waited_running.insert(path.to_path_buf(), tx);
                 rx
             });
-            g.uploading = Some((path.to_path_buf(), rec.name.clone(), 0, rec.size));
+            g.uploading = Some((path.to_path_buf(), rec.shown().to_string(), 0, rec.size));
             g.last_error = None;
             (
                 UploadMeta {
@@ -3591,11 +3556,21 @@ impl Runtime {
                 }
                 tracing::warn!(path = %path.display(), error = %e, "upload failed");
                 if library.is_none() {
-                    notify::show(&self.app, "Upload failed", &reason);
+                    self.tell_failed(path, &reason);
                 }
             }
         }
         self.push_status();
+    }
+
+    /// The Upload failed notice: the clip as the app names it, and why.
+    fn tell_failed(&self, path: &Path, reason: &str) {
+        let name = self.lock().ledger.get(path).map(|c| c.shown().to_string());
+        let words = match name {
+            Some(n) => format!("{n}: {reason}"),
+            None => reason.to_string(),
+        };
+        notify::show(&self.app, "Upload failed", &words);
     }
 
     /// After the server has the whole file: follow it through publishing and the preview
@@ -5156,6 +5131,52 @@ impl reel_desktop_core::lane::Program for Steps {
     }
 }
 
+/// The Status page's Queue: what waits or goes up, then what failed, each named as the app
+/// names it everywhere.
+fn queue_items(
+    ledger: &Ledger,
+    uploading: Option<&(PathBuf, String, u64, u64)>,
+    paused: bool,
+) -> Vec<QueueItem> {
+    let mut queue: Vec<QueueItem> = ledger
+        .pending()
+        .iter()
+        .map(|c| {
+            let (sent, total) = match uploading {
+                Some((p, _, s, t)) if *p == c.path => (*s, *t),
+                _ => (0, c.size),
+            };
+            QueueItem {
+                path: c.path.display().to_string(),
+                name: c.shown().to_string(),
+                state: if uploading.map(|u| &u.0) == Some(&c.path) {
+                    "uploading".into()
+                } else if matches!(c.state, ClipState::Queued) && paused {
+                    "paused".into()
+                } else {
+                    c.state.word().into()
+                },
+                sent,
+                total,
+                error: None,
+            }
+        })
+        .collect();
+    for c in ledger.recent(50) {
+        if let ClipState::Failed { reason } = &c.state {
+            queue.push(QueueItem {
+                path: c.path.display().to_string(),
+                name: c.shown().to_string(),
+                state: "failed".into(),
+                sent: 0,
+                total: c.size,
+                error: Some(reason.clone()),
+            });
+        }
+    }
+    queue
+}
+
 /// A copy in Program Files without the second task, whose OBS keeps its own tray icon.
 /// Why a file goes to no server: its size over the server's limit for an upload.
 fn over_the_limit(size: u64, max: u64) -> String {
@@ -5228,6 +5249,39 @@ mod tests {
     fn reel_comes_up(up: &mut bool, wanted: &Wanted) -> Option<String> {
         *up = true;
         wanted.up()
+    }
+
+    #[test]
+    fn the_queue_names_a_clip_of_the_library_by_its_title_and_a_lone_file_by_its_name() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut l = Ledger::load(&dir.path().join("ledger.json")).unwrap();
+        let master = dir.path().join("library").join("01AB").join("master.mp4");
+        let replay = dir.path().join("Replay 2026-12-17 16-00-00.mkv");
+        let c = l.found(&master, 10).unwrap();
+        c.keep = true;
+        c.local_clip_id = Some("01AB".into());
+        c.title = Some("The comeback".into());
+        l.mark_failed(&master, "the server did not take it")
+            .unwrap();
+        l.found(&replay, 20).unwrap();
+        l.mark_queued(&replay).unwrap();
+        let up = (
+            replay.clone(),
+            l.get(&replay).unwrap().shown().to_string(),
+            5,
+            20,
+        );
+        let rows: Vec<(String, String)> = queue_items(&l, Some(&up), false)
+            .into_iter()
+            .map(|q| (q.name, q.state))
+            .collect();
+        assert_eq!(
+            rows,
+            [
+                ("Replay 2026-12-17 16-00-00.mkv".into(), "uploading".into()),
+                ("The comeback".into(), "failed".into())
+            ]
+        );
     }
 
     #[test]
