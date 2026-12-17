@@ -1,5 +1,32 @@
 # Changelog
 
+## [1.24.0](https://github.com/Locko2901/reel/compare/v1.23.0...v1.24.0) (2026-12-17)
+
+
+### Features
+
+* **desktop:** pairing a standalone app offers to send its library to the server, with its edits ([874ebca](https://github.com/Locko2901/reel/commit/874ebcabbec7b85ea2a4ddb2fdd317c54ab64e8c))
+* **desktop:** Run the setup again on the Status page and in the tray menu ([26bf7b6](https://github.com/Locko2901/reel/commit/26bf7b66e6a1469952c5f783fbc0890f439a2602))
+* Run the setup again in the menu of the bar at the window's foot ([646fd15](https://github.com/Locko2901/reel/commit/646fd15a42c5be2ae0dca24da1be841da43208ff))
+* **server:** a clip sent from the app's library keeps its description, star, collections and edits ([73f91c7](https://github.com/Locko2901/reel/commit/73f91c75348e96328d14316fb84745b255b70c1a))
+
+
+### Bug Fixes
+
+* an upload in the browser and a folder scan date a clip by its file's time ([209f126](https://github.com/Locko2901/reel/commit/209f126cebf011e0889fb5ba2dde680e86320a9f))
+* clips from reel's own library files are titled by their moment, not "master" ([5db3b0e](https://github.com/Locko2901/reel/commit/5db3b0edf4b49510a8095862d3a069a117b4e282))
+* **desktop:** a clip that does not reach the server says what happened and what to do ([49afeec](https://github.com/Locko2901/reel/commit/49afeec430978d4530b7bce968e5dc71aef48aec))
+* **desktop:** Retry on the Status page sends a clip of the library again in its run ([2911923](https://github.com/Locko2901/reel/commit/29119234fbc2e764e053e4bc249ff0b609b70ffa))
+* **desktop:** Run the setup again from Settings shows the setup at once ([132437d](https://github.com/Locko2901/reel/commit/132437dfe20800c803843d813ab71d7d680ca1b2))
+* **desktop:** the library's wizard takes the whole window, and each run lists its own clips ([900f992](https://github.com/Locko2901/reel/commit/900f992512fecbd3bea4c3a1e7e30955d0bb9a59))
+* **desktop:** the Status page names a clip of the library by its title, not its file ([6e4e846](https://github.com/Locko2901/reel/commit/6e4e846fb881780856b3c2a79c6e035624614dff))
+* **desktop:** the tables on the app's own pages line up their header with their rows ([a215f09](https://github.com/Locko2901/reel/commit/a215f09114902a0f7091036795e00c784ef5d7f4))
+
+
+### Refactor
+
+* **desktop:** one module for the cards that pick a value and one for a wizard's steps ([1f02aae](https://github.com/Locko2901/reel/commit/1f02aae00fe2ceb47adf8f77c3734e867690752d))
+
 ## [1.23.0](https://github.com/Locko2901/reel/compare/v1.22.0...v1.23.0) (2026-12-11)
 
 
