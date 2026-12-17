@@ -162,15 +162,15 @@ dialog.games-dialog .add-body { display: flex; flex-direction: column; gap: var(
 .hit-page { font-size: var(--fs-s); font-weight: 400; color: var(--text-3); margin: var(--s4) 0 6px 2px; }
 .group:not([hidden]) ~ .group .hit-page, .group .hit-page:first-child { margin-top: 0; }
 .srow.cards-row { grid-template-columns: minmax(0, 1fr); }
-.cards { display: grid; gap: 8px; }
-.cards.modes { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.cards.presets { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-.cards .card { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; height: auto; padding: 10px 12px; border: 1px solid var(--line-2); border-radius: var(--radius); background: transparent; text-align: left; color: var(--text-2); font-size: var(--fs-s); line-height: 1.45; white-space: normal; cursor: pointer; }
-.cards .card b { color: var(--text); font-weight: 500; font-size: var(--fs); }
-.cards .card.on { border-color: var(--accent); background: rgba(242, 130, 216, 0.06); }
-.cards .card:hover:not(.on) { border-color: var(--text-3); }
-.cards .p-res { font-family: var(--mono); font-size: var(--fs-xs); color: var(--text-3); }
-.cards .p-size { margin-top: 6px; color: var(--text); font-variant-numeric: tabular-nums; }
+.pick-cards { display: grid; gap: 8px; }
+.pick-cards.modes { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.pick-cards.presets { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.pick-cards .card { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; height: auto; padding: 10px 12px; border: 1px solid var(--line-2); border-radius: var(--radius); background: transparent; text-align: left; color: var(--text-2); font-size: var(--fs-s); line-height: 1.45; white-space: normal; cursor: pointer; }
+.pick-cards .card b { color: var(--text); font-weight: 500; font-size: var(--fs); }
+.pick-cards .card.on { border-color: var(--accent); background: rgba(242, 130, 216, 0.06); }
+.pick-cards .card:hover:not(.on) { border-color: var(--text-3); }
+.pick-cards .p-res { font-family: var(--mono); font-size: var(--fs-xs); color: var(--text-3); }
+.pick-cards .p-size { margin-top: 6px; color: var(--text); font-variant-numeric: tabular-nums; }
 .srow .snote.effect { color: var(--text); font-variant-numeric: tabular-nums; }
 .srow .snote.effect::before { content: ""; display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--ok); margin-right: 7px; vertical-align: 1px; }
 .srow .snote.effect.st-warn { color: var(--warn); }
@@ -193,16 +193,15 @@ dialog.games-dialog .add-body { display: flex; flex-direction: column; gap: var(
 .sections a.disabled { opacity: 0.5; pointer-events: none; }
 .srow .snote.also a { color: var(--text-2); text-decoration: underline; text-decoration-color: var(--text-3); text-underline-offset: 3px; }
 @media (max-width: 719px) {
-  .cards.presets { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .cards.modes { grid-template-columns: minmax(0, 1fr); }
+  .pick-cards.presets { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .pick-cards.modes { grid-template-columns: minmax(0, 1fr); }
   .srow.length-row { grid-template-columns: minmax(0, 1fr); }
   .length-row .sctl { justify-content: flex-start; flex-wrap: wrap; }
   .length-row .len { flex: 1 1 200px; }
 }
 .folder-line { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--s2); }
 .folder-line .mono { overflow-wrap: anywhere; }
-.cards .card:disabled { opacity: 0.5; cursor: default; }
-.cards .card:disabled:hover { border-color: var(--line-2); }
-/* the radio cards' grid is not for the run's table, which reel.css lays out as a table */
-@media (min-width: 1024px) { table#run { display: table; } }
-#run td.sub .faint { overflow-wrap: anywhere; }
+.pick-cards .card:disabled { opacity: 0.5; cursor: default; }
+.pick-cards .card:disabled:hover { border-color: var(--line-2); }
+/* a reason with a path breaks anywhere, so the clip's name keeps its column */
+table.cards td.sub .faint { overflow-wrap: anywhere; }
