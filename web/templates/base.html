@@ -81,7 +81,7 @@
       {% if who.standalone %}<dt>Library</dt><dd id="bar-place"><i class="dot {{ who.health }}"></i><span><b>on this PC</b> <span class="muted">{{ who.health_line }}</span></span></dd>{% else %}<dt>Server</dt><dd id="bar-place"><i class="dot {{ who.health }}"></i><span><b>{{ who.health_word }}</b> <span class="muted">{{ who.health_line }}</span></span></dd>{% endif %}
       <dt>Versions</dt><dd id="part-versions"><i class="dot"></i><span><b></b> <span class="muted"></span></span></dd>
     </dl>
-    <div class="pop-actions"><a class="btn small quiet" href="/status">Status page</a><a class="btn small quiet" href="#" id="ver-updates">Updates</a></div>
+    <div class="pop-actions"><a class="btn small quiet" href="/status">Status page</a><a class="btn small quiet" href="#" id="ver-updates">Updates</a><a class="btn small quiet" href="#" id="app-setup-again" hidden>Run the setup again</a></div>
   </div>
 </footer>
 <div id="toasts"></div>

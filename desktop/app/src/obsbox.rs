@@ -39,6 +39,20 @@ impl BoxLine {
     pub fn comes_up(&self) -> bool {
         self.closed() || matches!(self.state.as_str(), "starting" | "running")
     }
+
+    /// The OBS that came with reel, in use, in `state`, for the tests of what it shows.
+    #[cfg(test)]
+    pub(crate) fn in_use(state: &str, line: &str) -> Self {
+        BoxLine {
+            state: state.into(),
+            line: line.into(),
+            shown: false,
+            version: "33.0.1".into(),
+            elevated: false,
+            without_rights: false,
+            can_show: true,
+        }
+    }
 }
 
 /// What needs reel's OBS, the first that does; while nothing does, it is closed.

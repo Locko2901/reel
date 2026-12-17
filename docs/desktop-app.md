@@ -134,8 +134,10 @@ does is in a bar along the window's foot:
   while one cannot run it is off and the menu says why. **Save clip** has OBS save the replay,
   which goes into the library, or up to the server like any clip; **Save and share** also copies
   the clip's link once it is up. Then the **Pause clips** and **Pause uploads** switches, a line
-  each about **OBS**, the **Server** and the **Versions**, **Status page** and **Updates**. In
-  standalone the server's line is the **Library**: on this PC, where it lives, and whether reel
+  each about **OBS**, the **Server** and the **Versions**, **Status page** and **Updates**. With
+  the OBS that came with reel, **Run the setup again** follows them and opens its setup at once;
+  the pages of a server older than the app leave it out.
+  In standalone the server's line is the **Library**: on this PC, where it lives, and whether reel
   on this PC runs; its dot turns red only for a check of the PC's own (its room, ffmpeg, the
   database), and **Pause uploads** shows once a server is paired. Esc closes the menu, and the
   keyboard reaches all of it.
