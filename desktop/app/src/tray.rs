@@ -54,7 +54,7 @@ pub fn items(st: &Status) -> Vec<Item> {
             } else {
                 r.clip_id.clone()
             }?;
-            Some((id, r.title.clone().unwrap_or_else(|| r.name.clone())))
+            Some((id, r.name.clone()))
         })
         .take(5)
         .collect();
@@ -423,8 +423,7 @@ mod tests {
         RecentItem {
             clip_id: server.map(String::from),
             local_clip_id: local.map(String::from),
-            name: format!("{title}.mp4"),
-            title: Some(title.into()),
+            name: title.into(),
             when: "just now".into(),
             state: "confirmed".into(),
             phase: None,

@@ -42,8 +42,8 @@ pub struct RecentItem {
     pub clip_id: Option<String>,
     /// Standalone: the clip's id in the library on this PC.
     pub local_clip_id: Option<String>,
+    /// As the app names it everywhere (`ClipRecord::shown`).
     pub name: String,
-    pub title: Option<String>,
     pub when: String,
     pub state: String,
     pub phase: Option<String>,

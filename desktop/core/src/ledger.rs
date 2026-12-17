@@ -105,6 +105,14 @@ impl ClipRecord {
     pub fn is_local(&self) -> bool {
         !matches!(self.state, ClipState::Deleted | ClipState::Local)
     }
+    /// The name the app gives the clip wherever it shows it: its title, and its file's name
+    /// only while no clip stands behind the upload.
+    pub fn shown(&self) -> &str {
+        match self.title.as_deref().map(str::trim) {
+            Some(t) if !t.is_empty() => t,
+            _ => &self.name,
+        }
+    }
 }
 
 /// A clip a rename gave the new name: its ids, its moment, and its title before and after when

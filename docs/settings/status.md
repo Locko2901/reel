@@ -41,8 +41,9 @@ library is moving; reel on this PC waits", or "reel did not start" with the reas
 
 ## Queue {#queue}
 
-The clips on their way, one row each with its file and its state. The group's line says how many
-wait; with none, the group says "Nothing waiting."
+The clips on their way, one row each with its title and its state; a file that is no clip yet goes
+by its file's name. The group's line says how many wait; with none, the group says "Nothing
+waiting."
 
 - **found**: on this PC, waiting for you. That is the case with **Upload** set to **the last, on
   its key** or **by hand** ([Upload](essentials.md#upload-mode)), and in standalone while reel on

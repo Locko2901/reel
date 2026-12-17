@@ -997,7 +997,7 @@ function renderStatus() {
       : c.state === 'failed' ? `<span class="st-err">failed</span>`
       : `<span class="st-neutral">${esc(c.state)}</span>`;
     tr.innerHTML = `<td class="clip"></td><td class="sub"></td><td class="sub">${word}</td><td class="right acts"></td>`;
-    tr.children[0].textContent = c.title || c.name;
+    tr.children[0].textContent = c.name;
     tr.children[1].textContent = c.when;
     const acts = tr.children[3];
     if (c.local_clip_id && !c.clip_id && status.paired) {
