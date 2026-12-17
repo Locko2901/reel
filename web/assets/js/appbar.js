@@ -57,7 +57,8 @@ function menu(bar, pop, buttons) {
 /**
  * Shows the bar and returns its render(status, server): `status` the app's, `server` the health
  * of the server or of the library on this PC as the page knows it ({ state, line }).
- * acts: fix(act), save(which), share(), pauseUploads(on), pauseClips(on), record(on), fail(words).
+ * acts: fix(act), save(which), share(), setup(), pauseUploads(on), pauseClips(on), record(on),
+ * fail(words).
  */
 export function appBar(acts) {
   const bar = $('#appbar');
@@ -75,6 +76,7 @@ export function appBar(acts) {
     $(id)?.addEventListener('click', () => { close(false); acts.save(which); });
   }
   $('#app-share')?.addEventListener('click', () => { close(false); acts.share(); });
+  $('#app-setup-again')?.addEventListener('click', (e) => { e.preventDefault(); close(false); acts.setup(); });
   $('#app-recording')?.addEventListener('change', () => acts.pauseClips(isOn($('#app-recording'))));
   $('#app-pause')?.addEventListener('change', () => acts.pauseUploads(isOn($('#app-pause'))));
 
@@ -160,6 +162,9 @@ export function appBar(acts) {
     setOn($('#app-recording'), !!st.recording_paused);
     setOn($('#app-pause'), !!(st.paused_by_user ?? st.paused));
     $$('#appbar .app-paired').forEach(el => { el.hidden = !(st.panel ? st.panel.pause : st.paired); });
+    // while the OBS that came with reel is in use, as in the tray and on the Status page
+    const again = $('#app-setup-again');
+    if (again) again.hidden = !st.panel?.setup_again;
     if (st.obs_row) setRow($('#part-obs'), st.obs_row.tone, st.obs_row.word, st.obs_row.line);
     const place = $('#bar-place');
     if (place && st.panel?.place_state) setRow(place, ...st.panel.place_state);

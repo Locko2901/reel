@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-app-setup-again"
+description = "Enables the app_setup_again command without any pre-configured scope."
+commands.allow = ["app_setup_again"]
+
+[[permission]]
+identifier = "deny-app-setup-again"
+description = "Denies the app_setup_again command without any pre-configured scope."
+commands.deny = ["app_setup_again"]

@@ -416,6 +416,24 @@ pub fn app_obs_again(webview: tauri::Webview, rt: State<'_, Runtime>) -> R<Value
     ))
 }
 
+/// Run the setup again in the bar's menu of a reel page: the setup, shown as the tray and the
+/// app's own buttons show it, while the OBS that came with reel is in use.
+#[tauri::command]
+pub fn app_setup_again(app: AppHandle, rt: State<'_, Runtime>) -> R<()> {
+    setup_from_page(&rt.status().panel)?;
+    crate::shell::show(&app, crate::shell::View::Setup, None);
+    Ok(())
+}
+
+/// A reel page opens the setup only while the bar's menu offers it.
+fn setup_from_page(panel: &crate::status::Panel) -> R<()> {
+    if panel.setup_again {
+        Ok(())
+    } else {
+        Err("the OBS that came with reel is not in use".into())
+    }
+}
+
 /// Show in folder and Open on a download's toast: only a file this run downloaded, and Open
 /// only for a video or a picture, so no page can start a program it downloaded.
 #[tauri::command]
@@ -1029,6 +1047,29 @@ pub fn app_open_link(app: AppHandle, webview: tauri::Webview, url: String) -> R<
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_reel_page_opens_the_setup_only_while_its_bar_offers_it() {
+        for mode in ["connected", "standalone"] {
+            let mut st = crate::status::Status {
+                mode: mode.into(),
+                ..Default::default()
+            };
+            assert!(
+                setup_from_page(&crate::status::panel(&st)).is_err(),
+                "{mode}: your own OBS, or none that came with reel"
+            );
+            st.obs_box = Some(crate::obsbox::BoxLine::in_use(
+                "closed",
+                crate::obsbox::CLOSED,
+            ));
+            assert_eq!(
+                setup_from_page(&crate::status::panel(&st)),
+                Ok(()),
+                "{mode}"
+            );
+        }
+    }
 
     #[test]
     fn this_pcs_settings_history_goes_to_the_librarys_own_server_alone() {

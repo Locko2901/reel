@@ -82,6 +82,7 @@ export function appShell() {
     },
     save: (which) => call(which === 'save' ? 'app_save_clip' : 'app_save_and_share').then(() => poll()).catch(() => {}),
     share: () => call('app_share_last').catch(() => {}),
+    setup: () => run('app_setup_again'),
     pauseClips: (on) => run('app_recording_pause_set', { paused: on }),
     pauseUploads: (on) => run('app_pause_set', { paused: on }),
     record: (on) => call('app_session_set', { on }),

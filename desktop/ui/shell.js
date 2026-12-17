@@ -132,6 +132,7 @@ export function bindHeader() {
     share: async () => {
       try { const r = await invoke('share_last'); toast(r.line, 'ok'); } catch (e) { toast(String(e.message || e), 'err'); }
     },
+    setup: () => showView('setup'),
     pauseClips: (on) => drawn(invoke('recording_pause_set', { paused: on })),
     pauseUploads: (on) => drawn(invoke('pause_set', { paused: on })),
     record: (on) => invoke('session_set', { on }),
@@ -277,7 +278,7 @@ export function footer() {
       <dt>Server</dt><dd id="bar-place"><i class="dot ok"></i><span><b></b> <span class="muted"></span></span></dd>
       <dt>Versions</dt><dd id="part-versions"><i class="dot"></i><span><b></b> <span class="muted"></span></span></dd>
     </dl>
-    <div class="pop-actions"><a class="btn small quiet" href="#" data-page="/status">Status page</a><a class="btn small quiet" href="#" id="ver-updates">Updates</a></div>
+    <div class="pop-actions"><a class="btn small quiet" href="#" data-page="/status">Status page</a><a class="btn small quiet" href="#" id="ver-updates">Updates</a><a class="btn small quiet" href="#" id="app-setup-again" hidden>Run the setup again</a></div>
   </div>
 </footer>`;
 }
