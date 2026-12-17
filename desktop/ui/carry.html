@@ -32,7 +32,7 @@
         <p class="intro">Each goes with its title, description, date, game, star, collections and edits. One the server has already is not sent again.</p>
         <div class="panel">
           <div class="body flush">
-            <div class="srow cards-row" id="which-row"><div class="cards modes" role="radiogroup" aria-label="Which clips"><button type="button" class="card" role="radio" aria-checked="true" data-value="all"><b>All of them</b><span id="which-all"></span></button><button type="button" class="card" role="radio" aria-checked="false" data-value="pick"><b>A pick</b><span id="which-pick">picked in the library, with its Select bar</span></button></div></div>
+            <div class="srow cards-row" id="which-row"><div class="pick-cards modes" role="radiogroup" aria-label="Which clips"><button type="button" class="card" role="radio" aria-checked="true" data-value="all"><b>All of them</b><span id="which-all"></span></button><button type="button" class="card" role="radio" aria-checked="false" data-value="pick"><b>A pick</b><span id="which-pick">picked in the library, with its Select bar</span></button></div></div>
             <div class="srow" id="pick-row" hidden><div class="slabel"><b id="pick-count">None picked yet</b><span class="shelp">the library opens with its Select bar; pick the clips there, then Upload to the server brings you back here</span></div><div class="sctl"><button type="button" id="pick-go">Pick in the library</button></div></div>
           </div>
         </div>
@@ -43,7 +43,7 @@
         <p class="intro">What becomes of each copy here once the server has the clip. Nothing here is touched before the server has checked the whole file and made the clip's edits.</p>
         <div class="panel">
           <div class="body flush">
-            <div class="srow cards-row" id="after-row"><div class="cards modes" role="radiogroup" aria-label="Afterwards, on this PC"><button type="button" class="card" role="radio" aria-checked="true" data-value="keep"><b>Keep the copies here</b><span>the library on this PC stays as it is, and both have each clip</span></button><button type="button" class="card" role="radio" aria-checked="false" data-value="remove"><b>Remove each from this PC</b><span id="after-remove"></span></button></div></div>
+            <div class="srow cards-row" id="after-row"><div class="pick-cards modes" role="radiogroup" aria-label="Afterwards, on this PC"><button type="button" class="card" role="radio" aria-checked="true" data-value="keep"><b>Keep the copies here</b><span>the library on this PC stays as it is, and both have each clip</span></button><button type="button" class="card" role="radio" aria-checked="false" data-value="remove"><b>Remove each from this PC</b><span id="after-remove"></span></button></div></div>
           </div>
         </div>
         <p class="small muted" id="after-older" hidden></p>
@@ -54,7 +54,7 @@
         <p class="intro">Where the clips you save from now on go.</p>
         <div class="panel">
           <div class="body flush">
-            <div class="srow cards-row" id="mode-row"><div class="cards modes" role="radiogroup" aria-label="New clips"><button type="button" class="card" role="radio" aria-checked="true" data-value="connected"><b>To the server</b><span id="mode-connected"></span></button><button type="button" class="card" role="radio" aria-checked="false" data-value="standalone"><b>Into the library on this PC</b><span>Mode stays standalone; Upload to the server sends a clip later</span></button></div></div>
+            <div class="srow cards-row" id="mode-row"><div class="pick-cards modes" role="radiogroup" aria-label="New clips"><button type="button" class="card" role="radio" aria-checked="true" data-value="connected"><b>To the server</b><span id="mode-connected"></span></button><button type="button" class="card" role="radio" aria-checked="false" data-value="standalone"><b>Into the library on this PC</b><span>Mode stays standalone; Upload to the server sends a clip later</span></button></div></div>
           </div>
         </div>
       </section>
