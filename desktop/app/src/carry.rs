@@ -1,12 +1,13 @@
 //! The library on this PC to the paired server: the wizard's commands, and the run that takes
 //! the clips one by one through the upload queue, waits until the server has made each clip's
 //! edits, and moves the copy here to the library's trash when that was asked.
-use crate::runtime::Runtime;
+use crate::runtime::{Runtime, Up};
 use crate::shell::View;
 use crate::standalone::{Local, Outgoing};
+use crate::status::{ClipRow, Made, Sending};
 use reel_desktop_core::api::{Api, Created, NewUpload};
-use reel_desktop_core::carry::{Pick, Plan, Step};
-use reel_desktop_core::ledger::{ClipState, Ledger};
+use reel_desktop_core::carry::{Pick, Plan, Planned, Step};
+use reel_desktop_core::ledger::{ClipRecord, ClipState, Ledger};
 use reel_desktop_core::settings::Mode;
 use reel_desktop_core::uploader::{self, Carried, Control, Making, UploadMeta};
 use reel_desktop_core::why::Why;
@@ -54,6 +55,91 @@ impl State {
             making: None,
             on: None,
             waiting: None,
+        }
+    }
+
+    /// The clip the run is on, or takes next while it runs.
+    fn on(&self) -> Option<&str> {
+        self.on.as_deref().or_else(|| {
+            self.plan
+                .next()
+                .filter(|_| self.running)
+                .map(|c| c.id.as_str())
+        })
+    }
+}
+
+/// What a clip's row is drawn from besides the clip: the run, the upload going up, and whether
+/// uploads are paused.
+pub struct Rows<'a> {
+    pub carry: &'a State,
+    pub up: Option<&'a Up>,
+    pub paused: bool,
+}
+
+impl Rows<'_> {
+    /// A clip of the run, as its row in the wizard and in the Queue says it: the run's step, and
+    /// while the clip waits for the run, its upload's.
+    pub fn run(&self, c: &Planned, rec: Option<&ClipRecord>) -> ClipRow {
+        let mut row = match &c.step {
+            Step::Failed { reason } => ClipRow::failed(reason),
+            Step::Removed => ClipRow::new("removed"),
+            Step::Done => ClipRow::new("done"),
+            Step::Server => ClipRow {
+                making: self
+                    .carry
+                    .making
+                    .as_ref()
+                    .filter(|(id, _, _)| c.server_id.as_deref() == Some(id.as_str()))
+                    .map(|&(_, made, of)| Made { made, of }),
+                ..ClipRow::new("server")
+            },
+            Step::Waiting => rec
+                .and_then(|r| self.upload(r))
+                .filter(|r| matches!(r.state, "queued" | "paused" | "uploading"))
+                .unwrap_or_else(|| ClipRow::new("waiting")),
+        };
+        if self.carry.on() == Some(c.id.as_str()) {
+            row.waiting = self.carry.waiting.clone();
+        }
+        row
+    }
+
+    /// A record's upload as its row says it; None once the server has the file.
+    pub fn upload(&self, rec: &ClipRecord) -> Option<ClipRow> {
+        if let Some(u) = self.up.filter(|u| u.path == rec.path) {
+            return Some(ClipRow {
+                sending: Some(Sending {
+                    sent: u.sent,
+                    total: u.total,
+                }),
+                ..ClipRow::new(if u.held { "paused" } else { "uploading" })
+            });
+        }
+        Some(match &rec.state {
+            ClipState::Found => ClipRow::new("found"),
+            ClipState::Queued if self.paused => ClipRow::new("paused"),
+            ClipState::Queued => ClipRow::new("queued"),
+            ClipState::Uploading => ClipRow {
+                sending: Some(Sending {
+                    sent: 0,
+                    total: rec.size,
+                }),
+                ..ClipRow::new("uploading")
+            },
+            ClipState::Failed { reason } => ClipRow::failed(reason),
+            ClipState::Confirmed | ClipState::Deleted | ClipState::Local => return None,
+        })
+    }
+
+    /// A record's row in the Queue: a clip of the run until the run is done with it, any other
+    /// until the server has it. None for the rest, which Last clips lists.
+    pub fn queued(&self, rec: &ClipRecord) -> Option<ClipRow> {
+        match of_run(&self.carry.plan, rec) {
+            Some(c) => {
+                Some(self.run(c, Some(rec))).filter(|r| !matches!(r.state, "done" | "removed"))
+            }
+            None => self.upload(rec),
         }
     }
 }
@@ -542,50 +628,31 @@ impl Runtime {
                 json!({ "id": h.id, "title": h.title, "bytes": h.bytes, "recorded_at": h.recorded_at, "on_server": on_server })
             })
             .collect();
-        let uploading = g.uploading.clone();
-        let on = g.carry.on.clone().or_else(|| {
-            g.carry
-                .running
-                .then(|| g.carry.plan.next().map(|c| c.id.clone()))
-                .flatten()
-        });
+        let rows = Rows {
+            carry: &g.carry,
+            up: g.uploading.as_ref(),
+            paused: g.paused_by_user || g.paused_fullscreen,
+        };
         let run: Vec<Value> = g
             .carry
             .plan
             .clips
             .iter()
             .map(|c| {
-                let rec = g.ledger.library_master(&c.id);
-                let sending = match (&uploading, rec) {
-                    (Some((path, _, sent, total)), Some(r)) if *path == r.path => {
-                        Some(json!({ "sent": sent, "total": total }))
-                    }
-                    _ => None,
+                let step = match &c.step {
+                    Step::Waiting => "waiting",
+                    Step::Server => "server",
+                    Step::Done => "done",
+                    Step::Removed => "removed",
+                    Step::Failed { .. } => "failed",
                 };
-                let queued = rec.is_some_and(|r| matches!(r.state, ClipState::Queued));
-                let making = g
-                    .carry
-                    .making
-                    .as_ref()
-                    .filter(|(id, _, _)| c.server_id.as_deref() == Some(id.as_str()))
-                    .map(|(_, made, of)| json!({ "made": made, "of": of }));
-                let (step, reason) = match &c.step {
-                    Step::Waiting => ("waiting", None),
-                    Step::Server => ("server", None),
-                    Step::Done => ("done", None),
-                    Step::Removed => ("removed", None),
-                    Step::Failed { reason } => ("failed", Some(reason.as_str())),
-                };
-                let waiting = g
-                    .carry
-                    .waiting
-                    .as_ref()
-                    .filter(|_| on.as_deref() == Some(c.id.as_str()));
-                json!({
-                    "id": c.id, "title": c.title, "bytes": c.bytes, "remove": c.remove,
-                    "step": step, "reason": reason, "sending": sending, "queued": queued,
-                    "making": making, "waiting": waiting,
-                })
+                let mut row = json!(rows.run(c, g.ledger.library_master(&c.id)));
+                row["id"] = json!(c.id);
+                row["title"] = json!(c.title);
+                row["bytes"] = json!(c.bytes);
+                row["remove"] = json!(c.remove);
+                row["step"] = json!(step);
+                row
             })
             .collect();
         let trash_days = local
@@ -729,8 +796,15 @@ pub fn again(plan: &mut Plan, ledger: &mut Ledger, id: Option<&str>) -> usize {
 
 /// The run's clip whose original `path` is, while the run lists it.
 pub fn run_clip(plan: &Plan, ledger: &Ledger, path: &Path) -> Option<String> {
-    let id = ledger.get(path).filter(|c| c.keep)?.local_clip_id.clone()?;
-    plan.get(&id).map(|_| id)
+    ledger
+        .get(path)
+        .and_then(|c| of_run(plan, c))
+        .map(|c| c.id.clone())
+}
+
+/// The run's clip whose original `rec` records, while the run lists it.
+fn of_run<'a>(plan: &'a Plan, rec: &ClipRecord) -> Option<&'a Planned> {
+    plan.get(rec.local_clip_id.as_deref().filter(|_| rec.keep)?)
 }
 
 /// A clip of the run failed: the row its original has in the Queue while it waits there fails
@@ -1097,18 +1171,9 @@ mod tests {
     fn retry_in_the_queue_is_the_runs_own_retry() {
         let dir = tempfile::tempdir().unwrap();
         let mut plan = Plan::empty(&dir.path().join("carry.json"));
-        let pick = |id: &str| Pick {
-            id: id.into(),
-            title: format!("Round {id}"),
-            bytes: 10,
-        };
-        plan.add("https://s", &[pick("a"), pick("b")], false);
+        plan.add("https://s", &[round("a"), round("b")], false);
         let mut ledger = Ledger::load(&dir.path().join("ledger.json")).unwrap();
-        let master = dir.path().join("library").join("a").join("master.mp4");
-        let c = ledger.found(&master, 10).unwrap();
-        c.keep = true;
-        c.local_clip_id = Some("a".into());
-        c.title = Some("Round a".into());
+        let master = master(&mut ledger, dir.path(), "a");
         let lone = dir.path().join("Replay 2026-12-17 16-00-00.mkv");
         ledger.found(&lone, 10).unwrap();
         ledger.mark_failed(&lone, "no").unwrap();
@@ -1135,6 +1200,109 @@ mod tests {
         assert_eq!(ledger.get(&master).unwrap().state, ClipState::Queued);
         assert_eq!(plan.get("b").unwrap().step, Step::Waiting);
         assert_eq!(ledger.get(&lone).unwrap().state.word(), "failed");
+    }
+
+    fn round(id: &str) -> Pick {
+        Pick {
+            id: id.into(),
+            title: format!("Round {id}"),
+            bytes: 10,
+        }
+    }
+
+    /// The ledger's record of the run's clip `id`, as the run makes it before it sends the clip.
+    fn master(ledger: &mut Ledger, dir: &Path, id: &str) -> PathBuf {
+        let path = dir.join("library").join(id).join("master.mp4");
+        let c = ledger.found(&path, 10).unwrap();
+        c.keep = true;
+        c.local_clip_id = Some(id.into());
+        c.title = Some(format!("Round {id}"));
+        ledger.save().unwrap();
+        path
+    }
+
+    fn queue(ledger: &Ledger, rows: &Rows) -> Vec<(String, ClipRow)> {
+        crate::runtime::queue_items(ledger, rows)
+            .into_iter()
+            .map(|q| (q.name, q.row))
+            .collect()
+    }
+
+    /// A clip whose file the server has and whose edits it could not make: the Queue lists it
+    /// until the run is done with it, failed with the run's words and Retry as the run's, and
+    /// Last clips does not say it is on the server.
+    #[test]
+    fn a_clip_whose_edits_failed_after_its_upload_stays_in_the_queue_with_the_runs_words() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut carry = State::load(&dir.path().join("carry.json"));
+        carry.plan.add("https://s", &[round("a")], false);
+        let mut ledger = Ledger::load(&dir.path().join("ledger.json")).unwrap();
+        let path = master(&mut ledger, dir.path(), "a");
+        ledger.mark_confirmed(&path, "S1", false).unwrap();
+        carry.plan.set("a", Step::Server);
+        carry.plan.set_server_id("a", "S1");
+        carry.making = Some(("S1".into(), 1, 2));
+        let rows = |carry: &State, ledger: &Ledger| -> (Vec<(String, ClipRow)>, ClipRow, bool) {
+            let r = Rows {
+                carry,
+                up: None,
+                paused: false,
+            };
+            let run = r.run(carry.plan.get("a").unwrap(), ledger.library_master("a"));
+            let in_last_clips = r.queued(ledger.get(&path).unwrap()).is_none();
+            (queue(ledger, &r), run, in_last_clips)
+        };
+
+        let making = ClipRow {
+            making: Some(Made { made: 1, of: 2 }),
+            ..ClipRow::new("server")
+        };
+        assert_eq!(
+            rows(&carry, &ledger),
+            (vec![("Round a".into(), making.clone())], making, false),
+            "while the server makes its edits"
+        );
+
+        let why = Why::EditsFailed { failed: 1, of: 2 }.to_string();
+        fail_in_queue(&mut ledger, "a", &why);
+        carry
+            .plan
+            .set("a", Why::EditsFailed { failed: 1, of: 2 }.into());
+        carry.making = None;
+        assert_eq!(
+            ledger.get(&path).unwrap().state,
+            ClipState::Confirmed,
+            "the server has the file"
+        );
+        assert_eq!(
+            rows(&carry, &ledger),
+            (
+                vec![("Round a".into(), ClipRow::failed(&why))],
+                ClipRow::failed(&why),
+                false
+            ),
+            "failed in both, with the same words, and not on the server in Last clips"
+        );
+
+        let id = run_clip(&carry.plan, &ledger, &path);
+        assert_eq!(
+            id.as_deref(),
+            Some("a"),
+            "Retry on the Queue's row is the run's"
+        );
+        assert_eq!(again(&mut carry.plan, &mut ledger, id.as_deref()), 1);
+        let waiting = ClipRow::new("waiting");
+        assert_eq!(
+            rows(&carry, &ledger),
+            (vec![("Round a".into(), waiting.clone())], waiting, false)
+        );
+
+        carry.plan.set("a", Step::Done);
+        assert_eq!(
+            rows(&carry, &ledger),
+            (vec![], ClipRow::new("done"), true),
+            "the run is done with it: out of the Queue, into Last clips"
+        );
     }
 
     fn fast() -> Control {

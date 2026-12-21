@@ -4,6 +4,7 @@ import { $, $$, MARK, invoke, listen, toast } from './shell.js';
 import { bindCards, pick } from './cards.js';
 import { renderStepNav } from './steps.js';
 import { size } from './library.js';
+import { rowState } from './rows.js';
 
 const ALL = [['here', 'On this PC'], ['which', 'Which clips'], ['after', 'Afterwards'], ['mode', 'New clips'], ['run', 'To the server']];
 const KEPT = 'reel-carry-choices';
@@ -101,27 +102,6 @@ function renderAfter() {
 function renderMode() {
   $('#mode-connected').textContent = `Mode switches to connected now: each new clip goes up to ${view.server}, and the window shows its library`;
   pick($('#mode-row'), choice.mode);
-}
-
-function rowState(c) {
-  const cell = document.createElement('td');
-  cell.className = 'sub';
-  const word = (cls, text) => { const s = document.createElement('span'); s.className = cls; s.textContent = text; return s; };
-  if (c.step === 'failed') cell.append(word('st-err', 'failed'), word('faint small', ` ${c.reason || ''}`));
-  else if (c.step === 'removed') cell.append(word('st-ok', 'on the server; the copy here is in the trash'));
-  else if (c.step === 'done') cell.append(word('st-ok', 'on the server'));
-  else if (c.step === 'server') cell.append(word('st-active', c.making && c.making.of ? `on the server, its edits made: ${c.making.made} of ${c.making.of}` : 'on the server, being published'));
-  else if (c.sending) {
-    const pct = c.sending.total ? Math.round((c.sending.sent / c.sending.total) * 100) : 0;
-    const bar = document.createElement('span');
-    bar.className = 'bar';
-    const i = document.createElement('i');
-    i.style.width = `${pct}%`;
-    bar.append(i);
-    cell.append(bar, word(view.paused ? 'st-warn' : 'st-active', view.paused ? `paused at ${pct}%` : `${pct}%`));
-  } else cell.append(word(c.waiting ? 'st-warn' : 'st-neutral', c.queued ? 'in the queue' : 'waiting'));
-  if (c.waiting) cell.append(word('faint small', ` ${c.waiting}`));
-  return cell;
 }
 
 function renderRun() {
