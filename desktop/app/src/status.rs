@@ -67,6 +67,20 @@ pub struct Made {
     pub of: usize,
 }
 
+/// The Queue's line: how many wait, and how many failed.
+pub fn queue_line(queue: &[QueueItem]) -> String {
+    let failed = queue.iter().filter(|q| q.row.state == "failed").count();
+    let waiting = queue.len() - failed;
+    let mut words = Vec::new();
+    if waiting > 0 {
+        words.push(format!("{waiting} waiting"));
+    }
+    if failed > 0 {
+        words.push(format!("{failed} failed"));
+    }
+    words.join(", ")
+}
+
 /// Standalone mode: the local reel, its hardware probe and its ffmpeg.
 #[derive(Debug, Clone, Serialize, Default)]
 pub struct LocalLine {
@@ -188,6 +202,8 @@ pub struct Status {
     pub obs_state: Option<reel_desktop_core::obs::ObsState>,
     pub watcher: WatcherLine,
     pub queue: Vec<QueueItem>,
+    /// The Queue's line: "1 waiting, 2 failed".
+    pub queue_line: String,
     pub recent: Vec<RecentItem>,
     pub hotkey_ok: bool,
     pub hotkey_line: String,
