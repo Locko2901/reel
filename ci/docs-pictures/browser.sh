@@ -1,7 +1,7 @@
 #!/bin/sh
 # The server's pages in Chromium: the library, a clip's editor and links, collections, Shares,
 # Status, Upload from the seeded demo (demo.sh seed first), and a fresh server's first run.
-# About 3 minutes. Into docs/ in 256 colours.
+# About 2 minutes. Into docs/ in 256 colours.
 #   browser.sh [name ...]      e.g. browser.sh select-bar.png server-status.png
 set -eu
 . "$(dirname "$0")/lib.sh"

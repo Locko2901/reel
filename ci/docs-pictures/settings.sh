@@ -3,7 +3,7 @@
 # (app-settings.sh: the first page, Hotkeys, Capture, Connection, Status and its Log, Settings
 # beside the library), then the pages in Windows' words in Chromium with a stand-in shell
 # (app-pages.mjs: the first page, Hotkeys and Updates, every step of both setups) and the
-# server's Pair a device. About 3 minutes. Into docs/ in 256 colours, not dithered.
+# server's Pair a device. About a minute after a build. Into docs/ in 256 colours, not dithered.
 #   settings.sh [--without-status] [name ...]
 # --without-status leaves out the two that show the Status page (status.sh takes them).
 set -eu

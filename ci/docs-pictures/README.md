@@ -33,17 +33,17 @@ that brings the shots to 256 colours; the app's own after `build.sh`) can be set
 
 | Script | What it makes | Time |
 |---|---|---|
-| `all.sh` | everything below, in this order, after `build.sh` and `demo.sh seed` (`--no-build`, `--no-seed` skip them) | about 45 min |
+| `all.sh` | everything below, in this order, after `build.sh` and `demo.sh seed` (`--no-build`, `--no-seed` skip them) | about 35 min |
 | `build.sh [server] [app]` | the server as the release builds it (with its commit and date, for Status), the Linux app and the stand-in OBS (`make desktop-linux`), copied to `$DOCS_PICTURES_WORK/bin` | 5 min |
-| `demo.sh seed` | the demo: the sample library uploaded as a paired app uploads, then collections, stars, links, two cuts and a montage. `demo.sh up [http]`, `tidy`, `down` | 12 min |
-| `browser.sh` | the server's pages in Chromium: the library, `hero.png`, a clip's editor, Send, links, collections, Shares, Select, the montage editor, Status, Upload, and a fresh server's first run | 3 min |
+| `demo.sh seed` | the demo: the sample library uploaded as a paired app uploads, then collections, stars, links, two cuts and a montage. `demo.sh up [http]`, `tidy`, `down` | 11 min |
+| `browser.sh` | the server's pages in Chromium: the library, `hero.png`, a clip's editor, Send, links, collections, Shares, Select, the montage editor, Status, Upload, and a fresh server's first run | 2 min |
 | `social.sh` | `docs/assets/social-preview.png`, from `hero.png` | seconds |
 | `phone.sh` | the library and Upload on an iPhone (WebKit), the share sheet sending a clip on an Android phone (Chromium) | 1 min |
-| `app.sh` | the app's window on the library, paired with the demo and standalone with eight clips imported | 4 min |
-| `settings.sh` | the app's Settings (the first page, Hotkeys, Capture, Connection, Status and its Log, Settings beside the library) in the real app; the first page, Hotkeys, Updates and both setups' steps in Windows' words; the server's Pair a device | 3 min |
-| `loops.sh [save] [editor] [share]` | the loops: `save.mp4`, `save.webp` (the README), `editor.mp4`, `share.mp4`, each with its still | 4 min |
+| `app.sh` | the app's window on the library, paired with the demo and standalone with eight clips imported | 5 min |
+| `settings.sh` | the app's Settings (the first page, Hotkeys, Capture, Connection, Status and its Log, Settings beside the library) in the real app; the first page, Hotkeys, Updates and both setups' steps in Windows' words; the server's Pair a device | 1 min |
+| `loops.sh [save] [editor] [share]` | the loops: `save.mp4`, `save.webp` (the README), `editor.mp4`, `share.mp4`, each with its still | 3 min |
 | `installer.sh` | the Windows installers' pages under Wine, from installers built by `make desktop-windows` or downloaded from the version's release | 6 min |
-| `status.sh` | only the two pictures of the app's Status page (`app-status.png`, `app-log.png`) | 2 min |
+| `status.sh` | only the two pictures of the app's Status page (`app-status.png`, `app-log.png`) | 20 s after a build |
 
 Each of browser, phone, app, settings and installer takes picture names to take only those:
 `browser.sh select-bar.png` or `settings.sh setup/img/app-settings.png` (a file name alone takes
