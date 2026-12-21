@@ -48,12 +48,18 @@ if wanted setup/img/app-standalone-library.png "$@"; then
   python3 "$HERE/seed.py" "$FRESH" "$WORK/library.pw" "$WORK/library.json" import /home/sam/import
   server_down library
   rm -rf "$WORK/home-sam/import"
-  # reel on this PC signs its one user in by the name "you": the import's admin becomes that user,
-  # so the cards name no owner. The disk warning at 2 GB, as on the servers: reel on this PC reads
-  # it from its library.
-  python3 - "$WORK/home-sam/.local/share/reel/library/reel.db" <<'EOF'
-import sqlite3, sys
-db = sqlite3.connect(sys.argv[1])
+  # The library as reel on this PC makes it: a server makes each clip a preview video for link
+  # previews, reel on this PC none, and the size beside Refresh counts them, so the import's go.
+  # Its one user is signed in by the name "you": the import's admin becomes that user, so the
+  # cards name no owner. The disk warning at 2 GB, as on the servers: it reads it from its library.
+  python3 - "$WORK/home-sam/.local/share/reel/library" <<'EOF'
+import os, sqlite3, sys
+lib = sys.argv[1]
+db = sqlite3.connect(os.path.join(lib, "reel.db"))
+for rid, path in db.execute("SELECT id, path FROM rendition WHERE kind = 'embed'").fetchall():
+    if path and os.path.exists(os.path.join(lib, path)):
+        os.remove(os.path.join(lib, path))
+    db.execute("DELETE FROM rendition WHERE id = ?", (rid,))
 db.execute("UPDATE user SET name = 'you' WHERE name = 'sam'")
 db.execute("INSERT OR REPLACE INTO setting (key, value) VALUES ('storage.disk_warn_gb', '2')")
 db.commit()
