@@ -965,7 +965,7 @@ function renderStatus() {
   const q = $('#queue tbody');
   q.innerHTML = '';
   $('#queue-empty').hidden = status.queue.length > 0;
-  $('#queue-line').textContent = status.queue.length ? `${status.queue.length} waiting` : '';
+  $('#queue-line').textContent = status.queue_line;
   for (const item of status.queue) {
     const tr = document.createElement('tr');
     tr.innerHTML = '<td class="clip"></td><td class="right acts"></td>';

@@ -1011,6 +1011,7 @@ impl Runtime {
             obs_source: reel_desktop_core::bundled::pinned().sources_url,
             obs_state: g.obs_state.clone(),
             watcher: g.watcher.clone(),
+            queue_line: crate::status::queue_line(&queue),
             queue,
             recent,
             hotkey_ok: g.hotkey_ok,
@@ -5281,6 +5282,37 @@ mod tests {
                 ("The comeback".into(), "failed")
             ]
         );
+    }
+
+    #[test]
+    fn the_queues_line_says_how_many_wait_and_how_many_failed_apart() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut l = Ledger::load(&dir.path().join("ledger.json")).unwrap();
+        let carry = crate::carry::State::load(&dir.path().join("carry.json"));
+        let rows = crate::carry::Rows {
+            carry: &carry,
+            up: None,
+            paused: false,
+        };
+        let line = |l: &Ledger| crate::status::queue_line(&queue_items(l, &rows));
+        assert_eq!(line(&l), "");
+        for (i, failed) in [true, true, false].into_iter().enumerate() {
+            let p = dir.path().join(format!("Replay 2026-12-21 20-0{i}-00.mkv"));
+            l.found(&p, 10).unwrap();
+            if failed {
+                l.mark_failed(&p, "the server did not take it").unwrap();
+            } else {
+                l.mark_queued(&p).unwrap();
+            }
+        }
+        assert_eq!(line(&l), "1 waiting, 2 failed");
+        l.mark_confirmed(
+            &dir.path().join("Replay 2026-12-21 20-02-00.mkv"),
+            "c",
+            false,
+        )
+        .unwrap();
+        assert_eq!(line(&l), "2 failed", "nothing waits");
     }
 
     #[test]
