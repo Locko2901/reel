@@ -54,21 +54,26 @@ waiting."
 - **queued**: waiting its turn.
 - **uploading**, with how far it is.
 - **paused**: held by **Pause uploads** (in the tray and the menu of the window's bar), or by
-  [the waits](uploads.md#upload-wait-for-games) while a game has the screen.
+  [the waits](uploads.md#upload-wait-for-games) while a game has the screen. A clip held on its
+  way says how far it got, such as "paused at 40%".
 - **failed**, with the reason, such as a file over the server's
   [Upload size limit](imports.md#import-upload-max-gb).
 
 **Upload now** sends a found clip, and **Retry** tries a failed one again. In standalone, **Add
 now** takes a found clip into the library on this PC. **Open folder** shows the file in its
 folder. A clip sent with **Upload to the server** comes through this queue too, with the bandwidth
-limit and the chunk size of [Sending to it](connection.md#sending-to-it). Its **Retry** here is the
-one of [the library's wizard](../setup/standalone.md#add-a-server-later): the clip goes again in
-that run, and its row here and the wizard's say the same.
+limit and the chunk size of [Sending to it](connection.md#sending-to-it), and stays here until the
+server has made its edits. Its row says what its row in
+[the library's wizard](../setup/standalone.md#add-a-server-later) says: **waiting** for its turn in
+that run, "on the server, its edits made: 1 of 2", or **failed** with the reason, also when the
+server could not make its edits. Its **Retry** here is the wizard's: the clip goes again in that
+run.
 
 ## Last clips {#last-clips}
 
 Of the last eight clips this PC saved, the ones that are through: connected, uploaded to the
-server; in standalone, in the library here. Each shows its title, when, and where it stands: "on the
+server, and a clip sent from the library on this PC once the server has made its edits too; in
+standalone, in the library here. Each shows its title, when, and where it stands: "on the
 server", "on the server, local copy removed" (after [Keep up to](clips.md#cache-gb) or
 [Keep for](clips.md#cache-days)), "in the library", or the step the server is at with it.
 
