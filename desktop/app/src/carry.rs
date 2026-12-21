@@ -807,6 +807,12 @@ fn of_run<'a>(plan: &'a Plan, rec: &ClipRecord) -> Option<&'a Planned> {
     plan.get(rec.local_clip_id.as_deref().filter(|_| rec.keep)?)
 }
 
+/// At the start: the records whose files are gone are forgotten, but not those of the clips
+/// the run lists, so a failed clip's row in the Queue stays while the run's does.
+pub fn forget_missing(plan: &Plan, ledger: &mut Ledger) -> anyhow::Result<usize> {
+    ledger.forget_missing(|c| of_run(plan, c).is_some())
+}
+
 /// A clip of the run failed: the row its original has in the Queue while it waits there fails
 /// too, with the run's words.
 fn fail_in_queue(ledger: &mut Ledger, id: &str, reason: &str) {
@@ -1303,6 +1309,59 @@ mod tests {
             (vec![], ClipRow::new("done"), true),
             "the run is done with it: out of the Queue, into Last clips"
         );
+    }
+
+    /// After a restart, a failed clip of the run whose original is gone keeps its record, so its
+    /// row in the Queue and the run's still say the same; a lone failed file of no run goes.
+    #[test]
+    fn after_a_restart_a_failed_clip_of_the_run_keeps_its_row_in_the_queue() {
+        let dir = tempfile::tempdir().unwrap();
+        let plan_file = dir.path().join("carry.json");
+        let ledger_file = dir.path().join("ledger.json");
+        let mut carry = State::load(&plan_file);
+        carry.plan.add("https://s", &[round("a")], false);
+        let mut ledger = Ledger::load(&ledger_file).unwrap();
+        let path = master(&mut ledger, dir.path(), "a");
+        let lone = dir.path().join("Replay 2026-12-21 20-00-00.mkv");
+        ledger.found(&lone, 10).unwrap();
+        ledger
+            .mark_failed(&lone, "the server did not take it")
+            .unwrap();
+        let gone = Why::OriginalGone(path.clone()).to_string();
+        fail_in_queue(&mut ledger, "a", &gone);
+        carry.plan.set(
+            "a",
+            Step::Failed {
+                reason: gone.clone(),
+            },
+        );
+        carry.plan.save().unwrap();
+        assert!(!path.exists() && !lone.exists());
+
+        // the app starts again
+        let carry = State::load(&plan_file);
+        let mut ledger = Ledger::load(&ledger_file).unwrap();
+        assert_eq!(
+            forget_missing(&carry.plan, &mut ledger).unwrap(),
+            1,
+            "the lone file of no run"
+        );
+        let rows = Rows {
+            carry: &carry,
+            up: None,
+            paused: false,
+        };
+        assert_eq!(
+            queue(&ledger, &rows),
+            [("Round a".to_string(), ClipRow::failed(&gone))]
+        );
+        assert_eq!(
+            rows.run(carry.plan.get("a").unwrap(), ledger.library_master("a")),
+            ClipRow::failed(&gone),
+            "the run's row says the same"
+        );
+        let back = Ledger::load(&ledger_file).unwrap();
+        assert!(back.get(&path).is_some() && back.get(&lone).is_none());
     }
 
     fn fast() -> Control {

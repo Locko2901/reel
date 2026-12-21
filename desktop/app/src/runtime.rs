@@ -3288,7 +3288,9 @@ impl Runtime {
                 _ => {}
             }
         }
-        let _ = self.lock().ledger.forget_missing();
+        let mut g = self.lock();
+        let g = &mut *g;
+        let _ = crate::carry::forget_missing(&g.carry.plan, &mut g.ledger);
     }
 
     pub fn back_to_found(&self, path: &Path) {
