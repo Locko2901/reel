@@ -1,18 +1,18 @@
 #!/bin/sh
-#   XVFB_SCREEN=1920x1080 desktop/ci/xvfb.sh run sh desktop/ci/docs-shots.sh
 # The docs' pictures of the app's own pages, from the real Linux app paired with the server at
 # REEL_E2E_SERVER (best a fresh one, its clips none but the one sent here), in the app's first
 # window, 1280x820, and one of Settings beside the library at 1920x1000: the stand-in OBS
-# connected, one clip sent with Save and share. Each picture
-# lands at its place under docs/ in 256 colours, as the docs keep them. The pictures in Windows'
-# words come from ci/browser/app-pages.mjs.
+# connected, one clip sent with Save and share. settings.sh runs it in the desktop image under
+# Xvfb (XVFB_SCREEN=1920x1080); each shot lands under REEL_DOCS_OUT at its path under docs/, as
+# taken. The pictures in Windows' words come from app-pages.mjs.
+#   app-settings.sh [name ...]    (all when none is named)
 set -eu
 SERVER="${REEL_E2E_SERVER:-http://127.0.0.1:8746}"
 USER_NAME="${REEL_E2E_USER:-sam}"
 PASSWORD="${REEL_E2E_PASSWORD:?the admin password}"
 APP_BIN="${REEL_E2E_APP:-/target/debug/reel-desktop}"
 FAKE_OBS="${REEL_FAKE_OBS:-/target/debug/examples/fake_obs}"
-DOCS="${REEL_DOCS_OUT:-/work/docs}"
+OUT="${REEL_DOCS_OUT:?where the shots go}"
 FFMPEG=/work/desktop/app/binaries/ffmpeg-x86_64-unknown-linux-gnu
 # the paths the pictures show are a made-up user's
 [ -w /home/sam ] && export HOME=/home/sam
@@ -21,6 +21,7 @@ D="$W/pc"
 L="$D/data/logs"
 REC="$HOME/Videos/reel"
 mkdir -p "$D/config" "$REC" "$HOME/.local/bin"
+printf %s "$PASSWORD" > "$W/pw"
 cp "$APP_BIN" "$HOME/.local/bin/reel-desktop"
 APP="$HOME/.local/bin/reel-desktop"
 PIDS=""
@@ -33,17 +34,20 @@ waitlog() { # waitlog <words> <seconds> <what> [count before]
   fail "$3"
 }
 window() { xdotool search --onlyvisible --name '^reel$' 2>/dev/null | head -1; }
+wanted() { [ -z "$ONLY" ] || case " $ONLY " in *" $1 "*) true ;; *) false ;; esac; }
+ONLY=""
+for a in "$@"; do ONLY="$ONLY $(basename "$a")"; done
 shot() { # shot <path under docs>
   win=$(window)
   [ -n "$win" ] || fail "no window for $1"
   xdotool mousemove 1919 1079
   sleep 0.3
-  import -display "$DISPLAY" -window "$win" "$W/shot.png"
-  mkdir -p "$(dirname "$DOCS/$1")"
-  "$FFMPEG" -y -v error -i "$W/shot.png" -vf 'split[a][b];[a]palettegen=max_colors=256:reserve_transparent=0[p];[b][p]paletteuse=dither=none' "$DOCS/$1"
+  mkdir -p "$(dirname "$OUT/$1")"
+  import -display "$DISPLAY" -window "$win" "$OUT/$1"
   echo "shot $1"
 }
 page() { # page <path under docs> <the app's page>
+  wanted "$(basename "$1")" || return 0
   b=$(logged "app page section=${2%%/*}")
   "$APP" "--section=$2" > /dev/null 2>&1 || true
   waitlog "app page section=${2%%/*}" 20 "$2 did not open" "$b"
@@ -58,7 +62,7 @@ HOST=$(echo "$SERVER" | sed -E 's#https?://([^:/]+).*#\1#')
 JAR="$W/cookies"
 curl -fsS -c "$JAR" -o /dev/null "$SERVER/signin"
 curl -fsS -b "$JAR" -c "$JAR" -o /dev/null -H 'Sec-Fetch-Site: same-origin' \
-  --data-urlencode "name=$USER_NAME" --data-urlencode "password=$PASSWORD" --data-urlencode "remember=on" "$SERVER/signin"
+  --data-urlencode "name=$USER_NAME" --data-urlencode "password@$W/pw" --data-urlencode "remember=on" "$SERVER/signin"
 CODE=$(curl -fsS -b "$JAR" -H 'Sec-Fetch-Site: same-origin' -X POST "$SERVER/api/devices/pair-code" | sed -n 's/.*"code":"\([^"]*\)".*/\1/p')
 TOKEN=$(curl -fsS -X POST -H 'content-type: application/json' -d "{\"code\":\"$CODE\",\"name\":\"GAMING-PC\"}" "$SERVER/api/device/pair" | sed -n 's/.*"token":"\([^"]*\)".*/\1/p')
 [ ${#TOKEN} -eq 43 ] || fail "no token"
@@ -88,7 +92,7 @@ sleep 1.5
 xdotool mousemove 640 328 click 1
 xdotool type --delay 30 "$USER_NAME"
 xdotool key Tab
-xdotool type --delay 30 "$PASSWORD"
+xdotool type --delay 30 --file "$W/pw"
 b=$(logged "library loaded at=$HOST/$")
 xdotool key Return
 waitlog "library loaded at=$HOST/$" 20 "the library after the sign-in" "$b"
@@ -103,6 +107,7 @@ page setup/img/app-hotkeys-linux.png hotkeys
 page setup/img/app-settings-capture.png capture
 page setup/img/app-settings-connection.png server
 # Settings, a sheet over the library, on a 1920 px window; closed first, so it opens again
+wanted app-settings-beside.png || { echo "done"; exit 0; }
 xdotool key --window "$(window)" Escape 2>/dev/null || true
 b=$(logged "library loaded at=$HOST/$")
 "$APP" --page=/ > /dev/null 2>&1 || true
@@ -114,4 +119,4 @@ b=$(logged "settings sheet opens")
 waitlog "settings sheet opens" 20 "Settings over the library" "$b"
 sleep 2
 shot img/app-settings-beside.png
-echo done
+echo "done"
