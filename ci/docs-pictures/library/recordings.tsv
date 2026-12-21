@@ -1,0 +1,15 @@
+# recording	shift (s)	same moments	how: the script's arguments (xonotic/capture.sh, stk/race.sh, 0ad/play.sh)
+# shift: where clips.tsv's windows start in this recording, against where they started in the one the clips were cut from
+# same moments: yes when a recording made with these arguments shows what the clips show (SOURCES.md, Made again)
+xonotic/sol-run-001.ogv	0	yes	dm-solarium sol-run 274.35 313.35
+xonotic/sol-win-001.ogv	0	yes	dm-solarium sol-win 373.35 400.5
+xonotic/sol-triple-001.ogv	0	yes	dm-solarium sol-triple 146.35 181.35
+xonotic/ctf-cap-001.ogv	0	yes	ctf-catharsis ctf-cap 370.2 407.2
+xonotic/ctf-return-001.ogv	0	yes	ctf-catharsis ctf-return 267.2 287.2
+xonotic/ctf-run-001.ogv	0	yes	ctf-catharsis ctf-run 43.2 68.2
+xonotic/insta-massacre-001.ogv	0	yes	insta-afterslime insta-massacre 142.83 181.83
+xonotic/insta-finish-001.ogv	0	yes	insta-afterslime insta-finish 183.83 205.5
+xonotic/insta-open-001.ogv	0	yes	insta-afterslime insta-open 33.83 60.83
+xonotic/insta-five-001.ogv	0	yes	insta-afterslime insta-five 63.83 81.83
+stk/bf2.mkv	0	no	bf2 black_forest 1 7 130 1 2
+0ad/battle.mkv	4.25	yes	battle skirmishes/greek_acropolis_2p 535 48 army 1 -conf=samcam.rate:50 -autostart-civ=1:athen -autostart-civ=2:spart

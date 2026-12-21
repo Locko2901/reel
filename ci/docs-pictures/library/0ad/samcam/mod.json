@@ -1,0 +1,10 @@
+{
+	"name": "samcam",
+	"version": "0.0.26",
+	"label": "samcam",
+	"url": "",
+	"description": "Fast forwards a skirmish to a moment and points the camera at the local player's base or army, for recording.",
+	"dependencies": ["0ad=0.0.26"],
+	"type": "",
+	"ignoreInCompatibilityChecks": true
+}

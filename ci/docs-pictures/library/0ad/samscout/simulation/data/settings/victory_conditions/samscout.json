@@ -1,0 +1,15 @@
+{
+	"TranslatedKeys": ["Title", "Description"],
+	"Data":
+	{
+		"Title": "Scout",
+		"Description": "Logs the fighting every ten seconds.",
+		"Scripts":
+		[
+			"scripts/TriggerHelper.js",
+			"scripts/SamScout.js"
+		],
+		"Default": false,
+		"GUIOrder": 99
+	}
+}
