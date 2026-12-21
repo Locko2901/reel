@@ -18,8 +18,12 @@ not part of what reel ships.
   `index.mjs` when `playwright` is not where Node finds it, and `NODE` the node binary.
 - python3 and curl.
 - The sample library's clips (1.8 GB) in a folder named by `DOCS_PICTURES_CLIPS`, which are not
-  in the repository: `library/SOURCES.md` says where each came from, and how far
-  `library/rebuild.sh` makes them again from the games' downloads.
+  in the repository. `library/fetch.sh` downloads them from this repository's pre-release
+  [`sample-library`](https://github.com/Locko2901/reel/releases/tag/sample-library), the Xonotic
+  demos and the logs of their recordings with them into `XONOTIC_DEMOS`, each file checked against
+  the release's `SHA256SUMS`; it keeps a file already there with its SHA-256. Without the release,
+  `library/rebuild.sh` makes the clips again from the games' downloads, as far as
+  `library/SOURCES.md` says, which also says where each came from.
 - About 5 GB of disk: the builds, the demo with the library (2.3 GB), the shots.
 
 Everything runs in `DOCS_PICTURES_WORK` (default `target/docs-pictures`). The servers and the app
