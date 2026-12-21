@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.24.1](https://github.com/Locko2901/reel/compare/v1.24.0...v1.24.1) (2026-12-21)
+
+
+### Bug Fixes
+
+* **desktop:** a failed clip of the library's run keeps its row in the Queue after a restart ([128ed29](https://github.com/Locko2901/reel/commit/128ed293571fc0cca1e3743d09f330c34c0799db))
+* **desktop:** the Status page's Queue counts its failed clips apart from those that wait ([7c16296](https://github.com/Locko2901/reel/commit/7c162966dc9cf592d24d03a67302aaef84a0168c))
+* **desktop:** the Status page's Queue keeps a clip sent from the library until the server has made its edits ([dde5325](https://github.com/Locko2901/reel/commit/dde532520485b7befbed0acafdc39025a26eabc0))
+
 ## [1.24.0](https://github.com/Locko2901/reel/compare/v1.23.0...v1.24.0) (2026-12-17)
 
 
