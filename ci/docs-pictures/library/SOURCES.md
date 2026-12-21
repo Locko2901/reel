@@ -10,8 +10,16 @@ games, on a PC's CPU with no graphics card, with bots or the game's own AI only;
 - `clips.tsv`: each clip's recording, start, length, name, game, title (empty: reel's automatic
   name), the time it was "recorded" for the demo library, its tracks and its poster second.
 - `recordings.tsv`: how each recording is made again.
-- The Xonotic demos the clips were played from (29 MB, not in the repository).
+- The Xonotic demos the clips were played from, with the recording client's console logs that
+  `xonotic/events.py` reads (29 MB, not in the repository).
 - The scripts that made them, in this folder (below).
+
+Where to get it: this repository's pre-release
+[`sample-library`](https://github.com/Locko2901/reel/releases/tag/sample-library) holds the
+clips, the demos and their logs, and `SHA256SUMS`; `fetch.sh` downloads them into the folders
+`DOCS_PICTURES_CLIPS` and `XONOTIC_DEMOS` name, each checked against `SHA256SUMS`, and keeps a file
+already there with its SHA-256. Without the release, `rebuild.sh` makes the clips again from the
+games' downloads, as far as "Made again" (below) says.
 
 ## The games
 
@@ -113,9 +121,9 @@ is heard, band limited to 300 to 3400 Hz like a headset and heard in bursts of 4
 in the games image with no network: Xonotic's zip from dl.xonotic.org (its SHA-512 as
 `xonotic-0.8.6.sha512` there gives it), SuperTuxKart and 0 A.D. from Ubuntu 24.04 at the versions
 above, LibriVox's act I from archive.org (its SHA-256 pinned); the Xonotic clips need the demos
-too, in the folder `XONOTIC_DEMOS` names. `recordings.tsv` gives each recording's arguments;
-`cut.sh` cuts the clips at `clips.tsv`'s windows. About 2 GB for the games and their image's
-8 GB, and 150 MB a minute of recording.
+too, in the folder `XONOTIC_DEMOS` names (`fetch.sh` puts them there). `recordings.tsv` gives
+each recording's arguments; `cut.sh` cuts the clips at `clips.tsv`'s windows. About 2 GB for the
+games and their image's 8 GB, and 150 MB a minute of recording.
 
 How far each game makes the same clips again (tried on 2026-12-21, one clip each):
 

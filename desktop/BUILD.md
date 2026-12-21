@@ -272,7 +272,8 @@ when it is not there, and refuses a file whose SHA-256 is not the pin's. For eac
 `COPIES` list, both ffmpeg pins and OBS's, it then tries our copy of the same file when the
 pinned URL fails: an asset of this repository's release `pinned-copies`. The SHA-256 decides
 wherever the file came from. `PINNED_COPIES_URL` points the fallback at another address, for a
-test.
+test. `ci/docs-pictures/library/fetch.sh` runs it too, as `fetch-pinned.sh file`, for each file
+of the docs pictures' sample library with the SHA-256 that library's release lists.
 
 The workflow `copies.yml` fills the release. On a push to main that touches a pin or the list,
 it downloads each listed file the release lacks from its pinned URL, checks its SHA-256 and
