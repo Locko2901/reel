@@ -7,7 +7,7 @@
 // name, all. With REEL_E2E_SERVER (and REEL_E2E_USER, REEL_E2E_PASSWORD), the server's Pair a
 // device too. Each shot lands under <out dir> at its path under docs/, as taken.
 import { launch } from '../browser/browsers.mjs';
-import { picker } from './names.mjs';
+import { picker } from './common.mjs';
 import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { dirname, extname, join, resolve } from 'node:path';

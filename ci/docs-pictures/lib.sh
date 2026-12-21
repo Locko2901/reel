@@ -111,7 +111,7 @@ put() {
 png_size() { od -An -tu1 -j16 -N8 "$1" | awk '{printf "%dx%d", $1*16777216+$2*65536+$3*256+$4, $5*16777216+$6*65536+$7*256+$8}'; }
 
 # wanted <path under docs> [names...]: true when no names were given or one names that picture,
-# by its path under docs/ or by its file name alone (as names.mjs).
+# by its path under docs/ or by its file name alone (as common.mjs).
 wanted() {
   n=$1
   shift

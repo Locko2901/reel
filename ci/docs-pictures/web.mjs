@@ -5,7 +5,7 @@
 // node web.mjs <demo> <demo.json> <out> [--fresh <url> --code <setup code>] [--upload <file>] [name ...]
 import { launch } from '../browser/browsers.mjs';
 import { signInContext } from '../browser/session.mjs';
-import { picker } from './names.mjs';
+import { picker, settle, toDemo as route } from './common.mjs';
 import { mkdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 
@@ -36,11 +36,7 @@ const shot = async (target, name, o = {}) => {
   await target.screenshot({ path: join(out, name), ...o });
   console.log('shot', name);
 };
-const publicUrl = 'https://clips.example.com';
-const toDemo = (c) => c.route(`${publicUrl}/**`, async (route) => {
-  route.fulfill({ response: await route.fetch({ url: route.request().url().replace(publicUrl, live) }) });
-});
-const settle = (p) => p.waitForFunction(() => [...document.images].every((i) => i.complete), null, { timeout: 15000 }).catch(() => {});
+const toDemo = (c) => route(c, live);
 const panelOf = (l) => l.locator('xpath=ancestor::div[contains(@class,"panel")][1]');
 
 const browser = await launch('chromium');

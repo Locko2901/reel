@@ -6,13 +6,13 @@
 // node loops.mjs <demo> <demo.json> <out> <clip file for the save> <save|editor|share>
 import { launch } from '../browser/browsers.mjs';
 import { signInContext } from '../browser/session.mjs';
+import { settle, toDemo } from './common.mjs';
 import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, readdirSync, renameSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 
 const [live, stateFile, out, saveClip, which] = process.argv.slice(2);
 const ids = JSON.parse(readFileSync(stateFile, 'utf8')).ids;
-const publicUrl = 'https://clips.example.com';
 const size = { width: 1280, height: 800 };
 mkdirSync(out, { recursive: true });
 const browser = await launch('chromium');
@@ -21,9 +21,7 @@ async function recording(name, fn) {
   const dir = join(out, `raw-${name}`);
   rmSync(dir, { recursive: true, force: true });
   const ctx = await browser.newContext({ viewport: size, recordVideo: { dir, size }, locale: 'en-US', timezoneId: 'UTC' });
-  await ctx.route(`${publicUrl}/**`, async (route) => {
-    route.fulfill({ response: await route.fetch({ url: route.request().url().replace(publicUrl, live) }) });
-  });
+  await toDemo(ctx, live);
   await signInContext(ctx, live);
   const p = await ctx.newPage();
   const t0 = Date.now();
@@ -35,7 +33,6 @@ async function recording(name, fn) {
   console.log(name, JSON.stringify(marks));
 }
 
-const settle = (p) => p.waitForFunction(() => [...document.images].every((i) => i.complete), null, { timeout: 15000 }).catch(() => {});
 
 async function deviceToken(p) {
   const code = await p.evaluate(async () => (await (await fetch('/api/devices/pair-code', { method: 'POST' })).json()).code);

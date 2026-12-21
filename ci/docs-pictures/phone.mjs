@@ -5,7 +5,7 @@
 // node phone.mjs <demo, on its http address> <clip file> <out> [name ...]
 import { launch } from '../browser/browsers.mjs';
 import { signInContext } from '../browser/session.mjs';
-import { picker } from './names.mjs';
+import { picker, settle } from './common.mjs';
 import { mkdirSync, statSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 
@@ -17,7 +17,6 @@ const shot = async (p, name) => {
   await p.screenshot({ path: join(out, name) });
   console.log('shot', name);
 };
-const settle = (p) => p.waitForFunction(() => [...document.images].every((i) => i.complete), null, { timeout: 15000 }).catch(() => {});
 
 if (want('setup/img/phone-library.png') || want('setup/img/phone-upload.png')) {
   const wk = await launch('webkit');
