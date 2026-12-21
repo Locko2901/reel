@@ -385,8 +385,9 @@ impl Ledger {
         out
     }
 
-    /// Forgets records whose files are gone, but keeps the ones the clip list shows.
-    pub fn forget_missing(&mut self) -> anyhow::Result<usize> {
+    /// Forgets records whose files are gone, but keeps the ones the clip list shows and the
+    /// ones `held` names.
+    pub fn forget_missing(&mut self, held: impl Fn(&ClipRecord) -> bool) -> anyhow::Result<usize> {
         let before = self.clips.len();
         self.clips.retain(|c| {
             c.path.exists()
@@ -394,6 +395,7 @@ impl Ledger {
                     c.state,
                     ClipState::Confirmed | ClipState::Deleted | ClipState::Local
                 )
+                || held(c)
         });
         let gone = before - self.clips.len();
         if gone > 0 {
@@ -495,7 +497,7 @@ mod tests {
         l.found(&here, 1).unwrap();
         l.mark_confirmed(&sent, "c", true).unwrap();
         l.mark_deleted(&sent).unwrap();
-        assert_eq!(l.forget_missing().unwrap(), 1);
+        assert_eq!(l.forget_missing(|_| false).unwrap(), 1);
         assert!(l.get(&gone).is_none());
         assert!(l.get(&sent).is_some());
         assert!(
@@ -520,7 +522,7 @@ mod tests {
         assert_eq!(l.last_local().map(|c| c.name.as_str()), Some("Replay.mkv"));
         std::fs::remove_file(&raw).unwrap();
         assert_eq!(
-            l.forget_missing().unwrap(),
+            l.forget_missing(|_| false).unwrap(),
             0,
             "a local clip is kept for the list"
         );

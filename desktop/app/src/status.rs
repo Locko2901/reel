@@ -20,10 +20,65 @@ pub struct WatcherLine {
 pub struct QueueItem {
     pub path: String,
     pub name: String,
-    pub state: String,
+    #[serde(flatten)]
+    pub row: ClipRow,
+}
+
+/// A clip's state as its row draws it, in the Queue and in the library's wizard alike.
+#[derive(Debug, Clone, Serialize, PartialEq, Default)]
+pub struct ClipRow {
+    /// found, waiting, queued, paused, uploading, server, done, removed or failed.
+    pub state: &'static str,
+    /// How far its file is, while it goes up.
+    pub sending: Option<Sending>,
+    /// Why it failed, and what to do.
+    pub reason: Option<String>,
+    /// The edits the server has made of it, while it makes them.
+    pub making: Option<Made>,
+    /// What the run waits for, on the row of the clip it is on.
+    pub waiting: Option<String>,
+}
+
+impl ClipRow {
+    pub fn new(state: &'static str) -> ClipRow {
+        ClipRow {
+            state,
+            ..Default::default()
+        }
+    }
+
+    pub fn failed(reason: &str) -> ClipRow {
+        ClipRow {
+            reason: Some(reason.to_string()),
+            ..ClipRow::new("failed")
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, Serialize, PartialEq)]
+pub struct Sending {
     pub sent: u64,
     pub total: u64,
-    pub error: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, PartialEq)]
+pub struct Made {
+    pub made: usize,
+    pub of: usize,
+}
+
+/// The Queue's line: how many wait, and how many failed.
+pub fn queue_line(queue: &[QueueItem]) -> String {
+    let failed = queue.iter().filter(|q| q.row.state == "failed").count();
+    let waiting = queue.len() - failed;
+    let mut words = Vec::new();
+    if waiting > 0 {
+        words.push(format!("{waiting} waiting"));
+    }
+    if failed > 0 {
+        words.push(format!("{failed} failed"));
+    }
+    words.join(", ")
 }
 
 /// Standalone mode: the local reel, its hardware probe and its ffmpeg.
@@ -147,6 +202,8 @@ pub struct Status {
     pub obs_state: Option<reel_desktop_core::obs::ObsState>,
     pub watcher: WatcherLine,
     pub queue: Vec<QueueItem>,
+    /// The Queue's line: "1 waiting, 2 failed".
+    pub queue_line: String,
     pub recent: Vec<RecentItem>,
     pub hotkey_ok: bool,
     pub hotkey_line: String,

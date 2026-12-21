@@ -10,7 +10,7 @@ use reel_desktop_core::cues::{Cue, Player};
 use reel_desktop_core::gaming::{self, Foreground};
 use reel_desktop_core::history::{self, History, Source};
 use reel_desktop_core::lane::Askers;
-use reel_desktop_core::ledger::{ClipState, Ledger};
+use reel_desktop_core::ledger::{ClipRecord, ClipState, Ledger};
 use reel_desktop_core::links::Link;
 use reel_desktop_core::obs::{ObsChange, ObsCommand, ObsConfig, ObsError, ObsEvent, ObsState};
 use reel_desktop_core::programs::Came;
@@ -46,6 +46,16 @@ pub(crate) struct SessionFile {
     pub game: Option<String>,
 }
 
+/// The upload going up: its file, the clip's name, how far, and whether a pause holds it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Up {
+    pub path: PathBuf,
+    pub name: String,
+    pub sent: u64,
+    pub total: u64,
+    pub held: bool,
+}
+
 /// A clip the server has whole and is still working on.
 pub struct Processing {
     pub clip_id: String,
@@ -77,7 +87,7 @@ pub struct Inner {
     pub hotkey_line: String,
     pub hotkeys_paused: bool,
     pub hotkey_listens: u64,
-    pub uploading: Option<(PathBuf, String, u64, u64)>,
+    pub uploading: Option<Up>,
     /// Uploads a Save and share waits for, with its token: they run first while the others
     /// hold, and an older one holds too once a newer one is pressed.
     pub waited: HashMap<PathBuf, CancellationToken>,
@@ -806,7 +816,7 @@ impl Runtime {
             uploading: g
                 .uploading
                 .as_ref()
-                .map(|(_, name, sent, total)| (name.as_str(), *sent, *total)),
+                .map(|u| (u.name.as_str(), u.sent, u.total)),
             processing: g
                 .processing
                 .last()
@@ -845,24 +855,17 @@ impl Runtime {
                 record: k.record.clone(),
             }
         };
-        let queue = queue_items(
-            &g.ledger,
-            g.uploading.as_ref(),
-            g.paused_by_user || g.paused_fullscreen,
-        );
+        let rows = crate::carry::Rows {
+            carry: &g.carry,
+            up: g.uploading.as_ref(),
+            paused: g.paused_by_user || g.paused_fullscreen,
+        };
+        let queue = queue_items(&g.ledger, &rows);
         let recent = g
             .ledger
             .recent(8)
             .iter()
-            .filter(|c| {
-                !matches!(
-                    c.state,
-                    ClipState::Found
-                        | ClipState::Queued
-                        | ClipState::Uploading
-                        | ClipState::Failed { .. }
-                )
-            })
+            .filter(|c| rows.queued(c).is_none())
             .map(|c| RecentItem {
                 clip_id: c.clip_id.clone(),
                 name: c.shown().to_string(),
@@ -1008,6 +1011,7 @@ impl Runtime {
             obs_source: reel_desktop_core::bundled::pinned().sources_url,
             obs_state: g.obs_state.clone(),
             watcher: g.watcher.clone(),
+            queue_line: crate::status::queue_line(&queue),
             queue,
             recent,
             hotkey_ok: g.hotkey_ok,
@@ -3284,7 +3288,9 @@ impl Runtime {
                 _ => {}
             }
         }
-        let _ = self.lock().ledger.forget_missing();
+        let mut g = self.lock();
+        let g = &mut *g;
+        let _ = crate::carry::forget_missing(&g.carry.plan, &mut g.ledger);
     }
 
     pub fn back_to_found(&self, path: &Path) {
@@ -3357,7 +3363,13 @@ impl Runtime {
                 g.waited_running.insert(path.to_path_buf(), tx);
                 rx
             });
-            g.uploading = Some((path.to_path_buf(), rec.shown().to_string(), 0, rec.size));
+            g.uploading = Some(Up {
+                path: path.to_path_buf(),
+                name: rec.shown().to_string(),
+                sent: 0,
+                total: rec.size,
+                held: false,
+            });
             g.last_error = None;
             (
                 UploadMeta {
@@ -3424,12 +3436,13 @@ impl Runtime {
             while let Some(pr) = prx.recv().await {
                 {
                     let mut g = rt.lock();
-                    if let Some(u) = g.uploading.as_mut().filter(|u| u.0 == p) {
+                    if let Some(u) = g.uploading.as_mut().filter(|u| u.path == p) {
                         match &pr {
                             Progress::Uploading { sent, total }
                             | Progress::Paused { sent, total } => {
-                                u.2 = *sent;
-                                u.3 = *total;
+                                u.sent = *sent;
+                                u.total = *total;
+                                u.held = matches!(pr, Progress::Paused { .. });
                             }
                             _ => {}
                         }
@@ -3471,7 +3484,7 @@ impl Runtime {
                 {
                     let mut g = self.lock();
                     let _ = g.ledger.mark_confirmed(path, &out.clip_id, out.deduped);
-                    if g.uploading.as_ref().is_some_and(|u| u.0 == path) {
+                    if g.uploading.as_ref().is_some_and(|u| u.path == path) {
                         g.uploading = None;
                     }
                     g.last_error = None;
@@ -3540,7 +3553,7 @@ impl Runtime {
                 {
                     let mut g = self.lock();
                     let _ = g.ledger.mark_failed(path, &reason);
-                    if g.uploading.as_ref().is_some_and(|u| u.0 == path) {
+                    if g.uploading.as_ref().is_some_and(|u| u.path == path) {
                         g.uploading = None;
                     }
                     if matches!(e, uploader::UploadError::Unauthorized) {
@@ -5134,48 +5147,28 @@ impl reel_desktop_core::lane::Program for Steps {
 }
 
 /// The Status page's Queue: what waits or goes up, then what failed, each named as the app
-/// names it everywhere.
-fn queue_items(
-    ledger: &Ledger,
-    uploading: Option<&(PathBuf, String, u64, u64)>,
-    paused: bool,
-) -> Vec<QueueItem> {
-    let mut queue: Vec<QueueItem> = ledger
-        .pending()
-        .iter()
-        .map(|c| {
-            let (sent, total) = match uploading {
-                Some((p, _, s, t)) if *p == c.path => (*s, *t),
-                _ => (0, c.size),
-            };
-            QueueItem {
-                path: c.path.display().to_string(),
-                name: c.shown().to_string(),
-                state: if uploading.map(|u| &u.0) == Some(&c.path) {
-                    "uploading".into()
-                } else if matches!(c.state, ClipState::Queued) && paused {
-                    "paused".into()
-                } else {
-                    c.state.word().into()
-                },
-                sent,
-                total,
-                error: None,
-            }
+/// names it everywhere and in the words of the library's wizard for a clip of its run.
+pub(crate) fn queue_items(ledger: &Ledger, rows: &crate::carry::Rows) -> Vec<QueueItem> {
+    let item = |c: &ClipRecord| {
+        rows.queued(c).map(|row| QueueItem {
+            path: c.path.display().to_string(),
+            name: c.shown().to_string(),
+            row,
         })
+    };
+    let mut queue: Vec<QueueItem> = ledger
+        .clips
+        .iter()
+        .filter_map(item)
+        .filter(|q| q.row.state != "failed")
         .collect();
-    for c in ledger.recent(50) {
-        if let ClipState::Failed { reason } = &c.state {
-            queue.push(QueueItem {
-                path: c.path.display().to_string(),
-                name: c.shown().to_string(),
-                state: "failed".into(),
-                sent: 0,
-                total: c.size,
-                error: Some(reason.clone()),
-            });
-        }
-    }
+    queue.extend(
+        ledger
+            .recent(50)
+            .into_iter()
+            .filter_map(item)
+            .filter(|q| q.row.state == "failed"),
+    );
     queue
 }
 
@@ -5267,23 +5260,61 @@ mod tests {
             .unwrap();
         l.found(&replay, 20).unwrap();
         l.mark_queued(&replay).unwrap();
-        let up = (
-            replay.clone(),
-            l.get(&replay).unwrap().shown().to_string(),
-            5,
-            20,
-        );
-        let rows: Vec<(String, String)> = queue_items(&l, Some(&up), false)
+        let up = Up {
+            path: replay.clone(),
+            name: l.get(&replay).unwrap().shown().to_string(),
+            sent: 5,
+            total: 20,
+            held: false,
+        };
+        let carry = crate::carry::State::load(&dir.path().join("carry.json"));
+        let rows = crate::carry::Rows {
+            carry: &carry,
+            up: Some(&up),
+            paused: false,
+        };
+        let rows: Vec<(String, &str)> = queue_items(&l, &rows)
             .into_iter()
-            .map(|q| (q.name, q.state))
+            .map(|q| (q.name, q.row.state))
             .collect();
         assert_eq!(
             rows,
             [
-                ("Replay 2026-12-17 16-00-00.mkv".into(), "uploading".into()),
-                ("The comeback".into(), "failed".into())
+                ("Replay 2026-12-17 16-00-00.mkv".into(), "uploading"),
+                ("The comeback".into(), "failed")
             ]
         );
+    }
+
+    #[test]
+    fn the_queues_line_says_how_many_wait_and_how_many_failed_apart() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut l = Ledger::load(&dir.path().join("ledger.json")).unwrap();
+        let carry = crate::carry::State::load(&dir.path().join("carry.json"));
+        let rows = crate::carry::Rows {
+            carry: &carry,
+            up: None,
+            paused: false,
+        };
+        let line = |l: &Ledger| crate::status::queue_line(&queue_items(l, &rows));
+        assert_eq!(line(&l), "");
+        for (i, failed) in [true, true, false].into_iter().enumerate() {
+            let p = dir.path().join(format!("Replay 2026-12-21 20-0{i}-00.mkv"));
+            l.found(&p, 10).unwrap();
+            if failed {
+                l.mark_failed(&p, "the server did not take it").unwrap();
+            } else {
+                l.mark_queued(&p).unwrap();
+            }
+        }
+        assert_eq!(line(&l), "1 waiting, 2 failed");
+        l.mark_confirmed(
+            &dir.path().join("Replay 2026-12-21 20-02-00.mkv"),
+            "c",
+            false,
+        )
+        .unwrap();
+        assert_eq!(line(&l), "2 failed", "nothing waits");
     }
 
     #[test]

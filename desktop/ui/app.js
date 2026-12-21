@@ -14,6 +14,7 @@ import { bindLibrary, refreshLibrary, renderLibrary } from './library.js';
 import { bindGames, opened as gamesOpened, refresh as gamesRefresh } from './games.js';
 import { renderPresence } from './presence.js';
 import { bindCards, pick } from './cards.js';
+import { rowState } from './rows.js';
 
 const CTL = 'input, select, button[role="switch"]';
 
@@ -964,17 +965,12 @@ function renderStatus() {
   const q = $('#queue tbody');
   q.innerHTML = '';
   $('#queue-empty').hidden = status.queue.length > 0;
-  $('#queue-line').textContent = status.queue.length ? `${status.queue.length} waiting` : '';
+  $('#queue-line').textContent = status.queue_line;
   for (const item of status.queue) {
     const tr = document.createElement('tr');
-    const pct = item.total ? Math.round(item.sent / item.total * 100) : 0;
-    const stateCell = item.state === 'uploading'
-      ? `<span class="bar"><i style="width:${pct}%"></i></span><span class="st-active">${pct}%</span>`
-      : item.state === 'failed' ? `<span class="st-err">failed</span> <span class="faint small">${esc(item.error)}</span>`
-      : item.state === 'paused' ? `<span class="st-warn">paused</span>`
-      : `<span class="st-neutral">${esc(item.state)}</span>`;
-    tr.innerHTML = `<td class="clip"></td><td class="sub">${stateCell}</td><td class="right acts"></td>`;
+    tr.innerHTML = '<td class="clip"></td><td class="right acts"></td>';
     tr.children[0].textContent = item.name;
+    tr.children[0].after(rowState(item));
     const acts = tr.children[2];
     if (item.state === 'found' || item.state === 'failed') {
       const b = document.createElement('button'); b.className = 'small'; b.textContent = item.state === 'failed' ? 'Retry' : here ? 'Add now' : 'Upload now';
