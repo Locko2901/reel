@@ -208,11 +208,12 @@ desktop-start-check: desktop-stop-helper ## The app with OBS started under Wine 
 	$(DESKTOP_RUN) -w /work $(DESKTOP_IMAGE) sh desktop/ci/check-start.sh /out "$(DESKTOP_VERSION)"
 
 INSTALLER_SHOTS ?= shots/installer
-desktop-installer-shots: desktop-image ## PNGs of every installer page under Wine, into $(INSTALLER_SHOTS)
+INSTALLER_DPI ?= 96
+desktop-installer-shots: desktop-image ## PNGs of every installer page under Wine at INSTALLER_DPI (96 is 100 %), into $(INSTALLER_SHOTS)
 	mkdir -p "$(INSTALLER_SHOTS)"
 	for f in $(DESKTOP_PACKAGES); do docker run --rm --user $(shell id -u):$(shell id -g) -v "$(CURDIR)":/work:ro \
 	  -v "$(DESKTOP_OUT)":/in:ro -v "$(CURDIR)/$(INSTALLER_SHOTS)":/out $(DESKTOP_IMAGE) \
-	  sh /work/desktop/ci/installer-shots.sh "/in/$${f}_$(DESKTOP_VERSION)_x64-setup.exe" /out "$$f" || exit 1; done
+	  sh /work/desktop/ci/installer-shots.sh "/in/$${f}_$(DESKTOP_VERSION)_x64-setup.exe" /out "$$f" $(INSTALLER_DPI) || exit 1; done
 
 INSTALLER_AUDIT ?= shots/installer-audit
 desktop-installer-audit: desktop-image ## PNGs of every installer page under Wine at 100, 125 and 150 %, into $(INSTALLER_AUDIT)
@@ -307,13 +308,13 @@ desktop-library: desktop-linux ## The library moved to another drive, copied, cu
 	mkdir -p "$(DESKTOP_OUT)"
 	$(DESKTOP_RUN) -w /work -e XVFB_SCREEN=1280x1200 -e REEL_SHOTS_OUT $(DESKTOP_IMAGE) /work/desktop/ci/xvfb.sh run sh /work/desktop/ci/check-library.sh
 
-.PHONY: desktop-docs-shots
-desktop-docs-shots: desktop-linux ## The docs' pictures of the app's pages: the real app under Xvfb against a fresh server (REEL_E2E_*), then the ones in Windows' words in Chromium
-	rm -rf "$(DESKTOP_OUT)/docs-home" && mkdir -p "$(DESKTOP_OUT)/docs-home"
-	$(DESKTOP_RUN) -w /work -v "$(DESKTOP_OUT)/docs-home":/home/sam -e XVFB_SCREEN=1920x1080 -e REEL_E2E_SERVER=$(REEL_E2E_SERVER) \
-	  -e REEL_E2E_USER=$(REEL_E2E_USER) -e REEL_E2E_PASSWORD="$(REEL_E2E_PASSWORD)" $(DESKTOP_IMAGE) /work/desktop/ci/xvfb.sh run sh /work/desktop/ci/docs-shots.sh
-	FFMPEG=desktop/app/binaries/ffmpeg-x86_64-unknown-linux-gnu REEL_E2E_SERVER=$(REEL_E2E_SERVER) REEL_E2E_USER=$(REEL_E2E_USER) \
-	  REEL_E2E_PASSWORD="$(REEL_E2E_PASSWORD)" node ci/browser/app-pages.mjs docs
+.PHONY: desktop-docs-shots docs-pictures
+desktop-docs-shots: ## The docs' pictures of the app's Settings and setup: the real app under Xvfb against a fresh server, then the ones in Windows' words in Chromium
+	sh ci/docs-pictures/build.sh
+	sh ci/docs-pictures/settings.sh
+
+docs-pictures: ## Every picture and loop of the docs and the README, taken again (ci/docs-pictures/README.md; DOCS_PICTURES_CLIPS)
+	sh ci/docs-pictures/all.sh
 
 desktop-shots: desktop-linux ## Screenshots of the window at 1280x800 and 720x850 against the demo (REEL_E2E_PASSWORD)
 	$(DESKTOP_RUN) -w /work -e XVFB_SCREEN=1280x900 -e REEL_E2E_SERVER=$(REEL_E2E_SERVER) -e REEL_E2E_USER=$(REEL_E2E_USER) \
