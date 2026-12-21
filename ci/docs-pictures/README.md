@@ -17,8 +17,9 @@ not part of what reel ships.
 - Node with Playwright and its Chromium and WebKit: `PLAYWRIGHT` names Playwright's
   `index.mjs` when `playwright` is not where Node finds it, and `NODE` the node binary.
 - python3 and curl.
-- The sample library's clips (1.8 GB) in a folder named by `DOCS_PICTURES_CLIPS`:
-  `library/rebuild.sh` makes them (see `library/SOURCES.md`).
+- The sample library's clips (1.8 GB) in a folder named by `DOCS_PICTURES_CLIPS`, which are not
+  in the repository: `library/SOURCES.md` says where each came from, and how far
+  `library/rebuild.sh` makes them again from the games' downloads.
 - About 5 GB of disk: the builds, the demo with the library (2.3 GB), the shots.
 
 Everything runs in `DOCS_PICTURES_WORK` (default `target/docs-pictures`). The servers and the app

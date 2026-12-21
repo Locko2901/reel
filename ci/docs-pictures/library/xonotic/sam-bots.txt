@@ -1,0 +1,11 @@
+//name	model	skin	shirt	pants	team	keyboard use	moving	dodging	ping	weapon use	aggressivity	range	aiming	calmhand	mouse	fightthink	aithink
+sam	erebus	0	12	7	1	1	1.5	1.5	0	1.5	1	0.5	2.5	2	1.5	1.5	1.5
+Hellfire	ignis	0	4	0	2	0	0	-0.5	-1	1	1	-0.5	-1	-1	2	0.5	-1
+Toxic	gakmasked	0	14	7	1	-1	-1.5	-0.5	0	1	0	0	0	2	-0.5	-0.5	1
+Discovery	erebus	0	2	6	2	0	-1	-0.5	-0.5	1	-0.5	0.5	1.5	-0.5	-1	1	0.5
+Pegasus	umbra	0	13	11	1	1	1	1	1	-1	0	0.5	0	-2	0	-1	0
+Gator	gak	0	3	10	2	0	1	0	0.5	-0.5	0.5	-0.5	-1	0	0	-0.5	0
+Scorcher	ignismasked	0	13	13	1	0	-1	0	-0.5	0.5	1	0	1	-2	1	0	0
+Dominator	nyx	0	3	9	2	0	0	0	2	-1	0	0	0	-1	0	0	0
+Mystery	pyria	0	9	14	1	1	1	1	1	-1	-1	0	1	1	-2	-1	-1
+Shadow	seraphinamasked	0	4	8	2	-0.5	2	1	0	0	-1	0	-1	0	1	-1	-0.5

@@ -1,0 +1,10 @@
+{
+	"name": "samscout",
+	"version": "0.0.26",
+	"label": "samscout",
+	"url": "",
+	"description": "Logs every ten game seconds how many units of each player are fighting and where, for finding moments to record.",
+	"dependencies": ["0ad=0.0.26"],
+	"type": "",
+	"ignoreInCompatibilityChecks": true
+}
