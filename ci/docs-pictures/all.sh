@@ -1,7 +1,7 @@
 #!/bin/sh
 # Every picture and loop of the docs and the README, from this checkout: the builds, a new demo
 # with the sample library, then each group, the pictures of the app's Status page last. About
-# 45 minutes; the installers' download or build not counted. DOCS_PICTURES_CLIPS: the sample
+# 35 minutes, a build of the installers not counted. DOCS_PICTURES_CLIPS: the sample
 # library's clips (library/SOURCES.md). Without --no-build and --no-seed it builds and seeds.
 #   all.sh [--no-build] [--no-seed]
 set -eu
