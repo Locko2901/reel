@@ -100,8 +100,8 @@ async fn main() {
     let recording: std::sync::Arc<std::sync::Mutex<Option<(PathBuf, std::time::Instant)>>> =
         Default::default();
     let mut recorded = 0u32;
-    let mut active = runs
-        && (opt("--config").is_none() || std::env::args().any(|a| a == "--startreplaybuffer"));
+    let mut active =
+        runs && (opt("--config").is_none() || std::env::args().any(|a| a == "--startreplaybuffer"));
     loop {
         let Ok((stream, _)) = listener.accept().await else {
             continue;
