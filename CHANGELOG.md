@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.24.2](https://github.com/Locko2901/reel/compare/v1.24.1...v1.24.2) (2026-12-27)
+
+
+### Bug Fixes
+
+* **desktop:** the setup's encoder test no longer refuses every graphics card encoder while no game runs ([9069c73](https://github.com/Locko2901/reel/commit/9069c7333b13ea53a24a0ec118ae630cb818d4d3))
+
 ## [1.24.1](https://github.com/Locko2901/reel/compare/v1.24.0...v1.24.1) (2026-12-21)
 
 
