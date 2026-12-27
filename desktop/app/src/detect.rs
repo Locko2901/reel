@@ -239,9 +239,19 @@ impl Inner {
         })
     }
 
-    /// The replay buffer is to stay off: clips paused, or the rules for games.
+    /// The replay buffer is to stay off: clips paused, or the rules for games. Neither holds
+    /// for the setup's try of an encoder, which passes once the buffer runs with it.
     pub(crate) fn buffer_off(&self) -> bool {
-        self.recording_paused || self.buffer_held.is_some()
+        let tried = self.obs_trying && self.encoder_trial.is_some();
+        !tried && (self.recording_paused || self.buffer_held.is_some())
+    }
+
+    /// Tells OBS's supervisor whether the next start of OBS runs the replay buffer: after each
+    /// change of what `buffer_off` reads.
+    pub(crate) fn tell_buffer(&self) {
+        if let Some(bx) = &self.obs_box {
+            bx.paused(self.buffer_off());
+        }
     }
 
     /// What may need reel's OBS now beside the programs that run, `ends` a session recording
@@ -380,9 +390,7 @@ impl Inner {
                 None => tracing::info!("replay buffer runs again: the rules for games let it"),
             }
             self.buffer_held = held;
-            if let Some(bx) = &self.obs_box {
-                bx.paused(self.buffer_off());
-            }
+            self.tell_buffer();
             acts.buffer = true;
             acts.status = true;
         }

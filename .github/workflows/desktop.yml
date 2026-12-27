@@ -84,6 +84,8 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/free-disk
+      - name: The setup's encoder test with a stand-in OBS
+        run: make desktop-encoder-test
       - name: The app and the pinned OBS under Xvfb
         run: make desktop-obs-e2e
 

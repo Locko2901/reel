@@ -1995,8 +1995,8 @@ impl Runtime {
                     move || knows.lock().encoders.clone(),
                 );
                 let mut g = self.lock();
-                bx.paused(g.buffer_off());
                 g.obs_box = Some(bx);
+                g.tell_buffer();
             }
         }
     }
@@ -4293,9 +4293,7 @@ impl Runtime {
         {
             let mut g = self.lock();
             g.recording_paused = paused;
-            if let Some(bx) = &g.obs_box {
-                bx.paused(g.buffer_off());
-            }
+            g.tell_buffer();
         }
         self.push_status();
         let rt = self.clone();

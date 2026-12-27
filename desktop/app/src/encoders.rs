@@ -124,6 +124,7 @@ impl Trial {
         let bx = {
             let mut g = self.rt.lock();
             g.encoder_trial = Some(id.to_string());
+            g.tell_buffer();
             g.obs_box.clone()
         };
         if let Some(bx) = bx {
@@ -186,6 +187,8 @@ async fn restore(rt: Runtime, tried: ObsSetup) {
         if needed {
             g.encoder_trial = trial;
         }
+        // the start with the saved setup follows the pause and the rules for games again
+        g.tell_buffer();
         let gen = g.obs_seen.borrow().gen;
         (gen, g.obs_box.clone(), needed)
     };
