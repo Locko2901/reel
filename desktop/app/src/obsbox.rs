@@ -180,7 +180,7 @@ pub struct ObsBox {
 /// What the app sets for the supervisor's next starts.
 #[derive(Clone, Default)]
 struct Flags {
-    /// Clips are paused: OBS starts without its replay buffer.
+    /// The replay buffer is to stay off: OBS starts without it.
     paused: Arc<AtomicBool>,
     /// The starts try an encoder: an exit counts toward neither the fall back nor the tries.
     trial: Arc<AtomicBool>,
@@ -300,7 +300,7 @@ impl ObsBox {
         !*self.want.borrow() && l.can_show && !l.shown
     }
 
-    /// Whether clips are paused, for the next start of OBS.
+    /// Whether the replay buffer is to stay off, for the next start of OBS.
     pub fn paused(&self, yes: bool) {
         self.flags.paused.store(yes, Ordering::Relaxed);
     }

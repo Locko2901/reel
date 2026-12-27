@@ -5,8 +5,9 @@
 //! [--config <XDG_CONFIG_HOME>] [--password <its WebSocket's>] [--profile <name>]. With --config
 //! it logs its encoders as OBS does (`encoders` in the record folder, x264 without), and its
 //! replay buffer runs only with an encoder `starts` names (all listed ones without); with one it
-//! does not list it never answers, as OBS held by its "Missing Encoders" dialog. Its replay buffer
-//! stops and starts on request, with OBS's event, and a save while it is stopped is refused.
+//! does not list it never answers, as OBS held by its "Missing Encoders" dialog; as OBS's, it runs
+//! from the start only with --startreplaybuffer. Its replay buffer stops and starts on request,
+//! with OBS's event, and a save while it is stopped is refused.
 use futures_util::{SinkExt, StreamExt};
 use serde_json::{json, Value};
 use std::path::PathBuf;
@@ -99,7 +100,8 @@ async fn main() {
     let recording: std::sync::Arc<std::sync::Mutex<Option<(PathBuf, std::time::Instant)>>> =
         Default::default();
     let mut recorded = 0u32;
-    let mut active = runs;
+    let mut active = runs
+        && (opt("--config").is_none() || std::env::args().any(|a| a == "--startreplaybuffer"));
     loop {
         let Ok((stream, _)) = listener.accept().await else {
             continue;
